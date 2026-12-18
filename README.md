@@ -138,8 +138,24 @@ Il rate limiting è attivo in `prod` e in `test`, con limiti ridotti per i test.
 
 I limiti per IP funzionano solo se l'app vede l'IP reale dei client. Dietro il reverse proxy l'app riceve l'IP del proxy, quindi bisogna indicarlo in `TRUSTED_PROXIES`. `config/packages/framework.yaml` considera affidabili gli header `x-forwarded-for`, `x-forwarded-proto` e `x-forwarded-port`, ma non `x-forwarded-host`: si fida di quest'ultimo solo se il proxy lo imposta sempre. Per la verifica:
 
+Anche Caddy deve fidarsi del proxy, altrimenti sostituisce `X-Forwarded-For` e `X-Forwarded-Proto` con i propri valori e PHP vede solo l'IP del proxy (e `http` come schema). Serve Caddy 2.7 o successivo (sul container c'è la 2.11.9, installata dal repository ufficiale: la 2.6.2 di Debian non ha l'opzione), con questo blocco all'inizio di `/etc/caddy/Caddyfile`:
+
+```
+{
+	servers {
+		trusted_proxies static 192.168.50.10
+	}
+}
+```
+
+Fidati solo dell'indirizzo del proxy: con un intervallo più ampio un client della rete interna potrebbe falsificare il proprio IP. Dopo una modifica: `caddy validate --config /etc/caddy/Caddyfile` e `systemctl reload caddy`.
+
+Per la verifica:
+
 1. Apri l'URL dei job dal telefono con la rete mobile e confronta «IP del client» con l'IP pubblico del telefono.
-2. Se «IP del client» è l'indirizzo del proxy (`192.168.50.10`), `TRUSTED_PROXIES` non è letta: controlla `.env.local`. Non usare `REMOTE_ADDR`, a meno che il container sia raggiungibile solo attraverso il proxy.
+2. Se «IP del client» è `192.168.50.10`, guarda la riga `X-Forwarded-For`: se contiene solo `192.168.50.10`, Caddy non si fida del proxy (blocco sopra); se contiene l'IP del telefono, `TRUSTED_PROXIES` non è letta (controlla `.env.local`); se è vuota, è il proxy a monte che non invia l'header. Non usare `REMOTE_ADDR`, a meno che il container sia raggiungibile solo attraverso il proxy.
+
+Esito della verifica (18/12/2026): con il blocco sopra e `TRUSTED_PROXIES=192.168.50.10` l'app vede l'IP reale dei client.
 
 ### 6. Backup
 
