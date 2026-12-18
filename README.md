@@ -40,7 +40,8 @@ I valori predefiniti sono in `.env`; le modifiche locali vanno in `.env.local` (
 | `APP_SECRET` | Stringa casuale segreta, obbligatoria in produzione |
 | `DATABASE_URL` | Connessione al database, vedi sotto |
 | `DEFAULT_URI` | URL pubblico dell'app, usato dai comandi console |
-| `JOBS_SECRET` | Segreto (almeno 32 caratteri) dell'URL `/_jobs/run/{segreto}` che avvia pulizia e backup |
+| `JOBS_SECRET` | Segreto (almeno 32 caratteri) dell'URL `/_jobs/run/{segreto}` che avvia pulizia e backup; vuoto = URL disattivato |
+| `BACKUP_DIR` | Cartella dei backup giornalieri del database (predefinita `var/backups`) |
 | `TRUSTED_PROXIES` | Proxy fidati davanti all'app, per vedere l'IP reale dei client nel rate limiting (vedi deploy) |
 | `ADMIN_USERNAME` | Username dell'unico account dell'area `/gestione` (pizzerie e menu) |
 | `ADMIN_PASSWORD_HASH` | Hash della password di quell'account; con una delle due variabili vuota nessuno può entrare |
@@ -86,13 +87,14 @@ APP_DEBUG=0
 APP_SECRET=<stringa casuale>
 DATABASE_URL="sqlite:////srv/data/slice/app.sqlite"
 DEFAULT_URI=https://slice.ghisoft.com
-JOBS_SECRET=<almeno 32 caratteri casuali>
-TRUSTED_PROXIES=<IP del reverse proxy, vedi il punto 5>
+JOBS_SECRET=<vuoto, oppure almeno 32 caratteri casuali: vedi il punto 4>
+TRUSTED_PROXIES=192.168.50.10
+BACKUP_DIR=/srv/data/slice/backup
 ADMIN_USERNAME=<utente>
 ADMIN_PASSWORD_HASH='<hash>'
 ```
 
-Il database deve stare in `/srv/data/slice`: la cartella `var/` viene ricreata vuota a ogni rilascio, quindi un database in `var/data/` andrebbe perso al push successivo. Il file `app.sqlite` è anche quello che lo script di rilascio copia prima delle migrazioni. Per generare i segreti: `php -r 'echo bin2hex(random_bytes(32)), PHP_EOL;'`. Dopo una modifica serve un nuovo rilascio, perché la cache di Symfony viene ricostruita solo durante il rilascio.
+Database e backup devono stare in `/srv/data/slice`: la cartella `var/` viene ricreata vuota a ogni rilascio, quindi un database in `var/data/` o backup in `var/backups/` andrebbero persi al push successivo. Il file `app.sqlite` è anche quello che lo script di rilascio copia prima delle migrazioni. Per generare i segreti: `php -r 'echo bin2hex(random_bytes(32)), PHP_EOL;'`. Lo script di rilascio non compila le variabili (`dump-env`), quindi i file `.env` vengono riletti a ogni richiesta e una modifica vale subito, senza nuovo rilascio.
 
 ### 3. Rilascio
 
@@ -114,15 +116,21 @@ Se un passo fallisce prima dell'attivazione, la nuova cartella viene cancellata 
 
 ### 4. Job periodici
 
-Pulizia delle serate scadute (90 giorni dopo la data) e backup giornaliero partono dall'URL segreto:
+Pulizia delle serate scadute (90 giorni dopo la data) e backup giornaliero si eseguono con due comandi, pianificati con cron sul container come utente `slice`. Da root, crea `/etc/cron.d/slice`:
 
 ```
-curl -fsS https://slice.ghisoft.com/_jobs/run/<JOBS_SECRET>
+# Slice: pulizia delle serate scadute e backup giornaliero del database
+MAILTO=""
+15 3 * * * slice /usr/bin/php8.4 /srv/www/slice/current/bin/console app:evenings:purge --no-interaction >> /srv/data/slice/log/cron.log 2>&1 && /usr/bin/php8.4 /srv/www/slice/current/bin/console app:db:backup --no-interaction >> /srv/data/slice/log/cron.log 2>&1
 ```
 
-Va chiamato almeno una volta al giorno; chiamarlo più volte è innocuo (un solo backup al giorno). Con segreto assente, troppo corto o errato risponde 404. Il segreto compare nei log di accesso: trattalo come una password e rigeneralo se esposto. La risposta riporta serate cancellate, esito del backup, IP del client visto dall'app e header `X-Forwarded-For`. In alternativa, sul server: `bin/console app:evenings:purge` e `bin/console app:db:backup`, eseguiti come utente `slice` dalla cartella `current`.
+Il file deve appartenere a root, avere permessi `644` e terminare con un a capo, altrimenti cron lo ignora. Il percorso passa per il link `current`, quindi i comandi usano sempre il rilascio attivo e leggono `.env.local` come l'app. Eseguirli più volte è innocuo (un solo backup al giorno). Per provarli subito:
 
-Da fare: la chiamata giornaliera non è ancora pianificata.
+```
+runuser -u slice -- /usr/bin/php8.4 /srv/www/slice/current/bin/console app:db:backup
+```
+
+Gli stessi job si possono avviare anche dall'URL segreto `https://slice.ghisoft.com/_jobs/run/<JOBS_SECRET>`, che risponde 404 se il segreto è assente, troppo corto o errato. Con cron l'URL non serve più: serve solo per la verifica del punto 5, perché mostra l'IP del client visto dall'app. Dopo la verifica conviene lasciare `JOBS_SECRET` vuota, così l'URL resta disattivato e il segreto non può finire nei log di accesso.
 
 ### 5. Proxy fidati e rate limiting
 
@@ -131,16 +139,16 @@ Il rate limiting è attivo in `prod` e in `test`, con limiti ridotti per i test.
 I limiti per IP funzionano solo se l'app vede l'IP reale dei client. Dietro il reverse proxy l'app riceve l'IP del proxy, quindi bisogna indicarlo in `TRUSTED_PROXIES`. `config/packages/framework.yaml` considera affidabili gli header `x-forwarded-for`, `x-forwarded-proto` e `x-forwarded-port`, ma non `x-forwarded-host`: si fida di quest'ultimo solo se il proxy lo imposta sempre. Per la verifica:
 
 1. Apri l'URL dei job dal telefono con la rete mobile e confronta «IP del client» con l'IP pubblico del telefono.
-2. Se «IP del client» è l'indirizzo del proxy, imposta `TRUSTED_PROXIES` con quell'indirizzo (non `REMOTE_ADDR`, a meno che il container sia raggiungibile solo attraverso il proxy), rifai il rilascio e ripeti il punto 1.
+2. Se «IP del client» è l'indirizzo del proxy (`192.168.50.10`), `TRUSTED_PROXIES` non è letta: controlla `.env.local`. Non usare `REMOTE_ADDR`, a meno che il container sia raggiungibile solo attraverso il proxy.
 
 ### 6. Backup
 
-I backup sono di due tipi:
+I backup stanno tutti in `/srv/data/slice/backup/`:
 
-- copia automatica prima di ogni rilascio, in `/srv/data/slice/backup/pre-<data>.sqlite` (ultime 10);
-- backup giornaliero dell'app (`app:db:backup` o URL dei job), con `VACUUM INTO` in `var/backups/app-AAAA-MM-GG.sqlite` (ultime 7).
+- `pre-<data>.sqlite`: copia automatica fatta dallo script prima di ogni rilascio (ultime 10);
+- `app-AAAA-MM-GG.sqlite`: backup giornaliero dell'app (`app:db:backup`), con `VACUUM INTO` nella cartella `BACKUP_DIR` (ultime 7).
 
-Limite noto: `var/backups/` sta dentro la cartella del rilascio, quindi i backup giornalieri si perdono al rilascio successivo. Va spostata la cartella dei backup (`app.backup_dir` in `config/services.yaml`) sotto `/srv/data/slice`.
+Ognuno dei due cancella solo i propri file, quindi possono stare nella stessa cartella.
 
 Download di una copia:
 

@@ -10,7 +10,7 @@ use Symfony\Component\Console\Tester\CommandTester;
 use Symfony\Component\Filesystem\Filesystem;
 
 /**
- * JOBS_SECRET e cartella dei backup di test sono definiti in .env.test e config/services.yaml (when@test).
+ * JOBS_SECRET e cartella dei backup di test (BACKUP_DIR) sono definiti in .env.test.
  */
 final class JobsTest extends WebTestCase
 {
@@ -64,5 +64,17 @@ final class JobsTest extends WebTestCase
         $backup->execute([]);
         $backup->assertCommandIsSuccessful();
         self::assertStringContainsString('Backup: creato app-', $backup->getDisplay());
+    }
+
+    public function testBackupNellaCartellaIndicataDaBackupDir(): void
+    {
+        self::bootKernel();
+        $dir = str_replace('%kernel.project_dir%', self::$kernel->getProjectDir(), $_SERVER['BACKUP_DIR'] ?? '');
+        self::assertStringEndsWith('/var/test-backups', $dir);
+
+        $backup = new CommandTester((new Application(self::$kernel))->find('app:db:backup'));
+        $backup->execute([]);
+
+        self::assertFileExists(sprintf('%s/app-%s.sqlite', $dir, (new \DateTimeImmutable())->format('Y-m-d')));
     }
 }

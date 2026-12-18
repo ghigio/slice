@@ -6,7 +6,7 @@ use App\Jobs\JobRunner;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Style\SymfonyStyle;
 
-#[AsCommand('app:db:backup', 'Copia giornaliera del database SQLite in var/backups (ultime 7 copie)')]
+#[AsCommand('app:db:backup', 'Copia giornaliera del database SQLite nella cartella BACKUP_DIR (ultime 7 copie)')]
 final class BackupDatabaseCommand
 {
     public function __construct(private readonly JobRunner $jobs)
