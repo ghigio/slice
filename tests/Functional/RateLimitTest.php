@@ -74,7 +74,7 @@ final class RateLimitTest extends WebTestCase
 
     public function testTroppiTokenInesistentiBloccanoLeRotteConToken(): void
     {
-        $this->client->request('GET', '/g/'.str_repeat('0', 64));
+        $this->client->request('GET', '/g/'.str_repeat('0', 10));
         self::assertResponseStatusCodeSame(404);
         $this->client->request('GET', '/s/abc');
         self::assertResponseStatusCodeSame(404);

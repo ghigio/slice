@@ -15,7 +15,7 @@ use Symfony\Component\Routing\Attribute\Route;
  */
 final class JobsController
 {
-    private const int MIN_SECRET_LENGTH = 32;
+    private const int MIN_SECRET_LENGTH = 10;
 
     public function __construct(
         private readonly JobRunner $jobs,

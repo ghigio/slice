@@ -181,8 +181,8 @@ Nel codice e nello schema i nomi sono in inglese; i testi dell'interfaccia resta
 | Campo | Tipo | Note |
 | --- | --- | --- |
 | id | bigint | Chiave primaria |
-| admin\_token | string(64), unico | Generato in modo casuale e sicuro |
-| invite\_token | string(64), unico | Link d'invito, generato in modo casuale e sicuro; rigenerabile. Nullable nello schema solo per migrare le serate esistenti |
+| admin\_token | string(64), unico | 10 caratteri esadecimali, generato in modo casuale e sicuro |
+| invite\_token | string(64), unico | Link d'invito di 10 caratteri esadecimali, generato in modo casuale e sicuro; rigenerabile. Nullable nello schema solo per migrare le serate esistenti |
 | name | string | Obbligatorio |
 | date | date | Obbligatoria |
 | pizzeria | string, nullable |  |
@@ -200,7 +200,7 @@ Nel codice e nello schema i nomi sono in inglese; i testi dell'interfaccia resta
 | --- | --- | --- |
 | id | bigint |  |
 | evening\_id | FK | Cancellazione a cascata |
-| token | string(64), unico | Rigenerabile |
+| token | string(64), unico | 10 caratteri esadecimali; rigenerabile |
 | name | string | Unico all'interno della serata, senza distinzione di maiuscole e spazi (vincolo DB sul nome ripulito, controllo case-insensitive in validazione) |
 | reimbursed\_at | datetime, nullable | Data del rimborso; null = da rimborsare |
 | created\_at, updated\_at | datetime |  |
@@ -275,13 +275,13 @@ Regole di implementazione:
 
 **Sicurezza e privacy**
 
-- Token generati con `bin2hex(random_bytes(32))` o equivalente crittograficamente sicuro; mai id numerici negli URL.
+- Token di 10 caratteri esadecimali (40 bit) generati con `bin2hex(random_bytes(5))`, crittograficamente sicuri; mai id numerici negli URL. Le colonne restano `string(64)`, così i token più vecchi restano validi nel database (ma non più raggiungibili dalle rotte, che accettano solo 10 caratteri).
 - Un token di gruppo non dà accesso a nessun dato degli altri gruppi né alle funzioni admin; ogni azione dei Live Components verifica lato server che la riga appartenga al gruppo del token.
 - Token non validi: pagina 404 generica.
 - Header `X-Robots-Tag: noindex` e meta `noindex` su tutte le pagine tranne la home.
-- Job periodici (cancellazione delle serate scadute e backup giornaliero) avviati da `GET /_jobs/run/{segreto}`, con il segreto nella variabile `JOBS_SECRET` (almeno 32 caratteri, confronto a tempo costante, 404 se assente o errato). L'URL è idempotente (al massimo un backup al giorno). In produzione i job girano una volta al giorno da cron sul container, con i comandi qui sotto; con `JOBS_SECRET` vuota l'URL è disattivato. Il segreto finisce nei log di accesso: va trattato come una password e rigenerato se esposto. La risposta mostra anche l'IP del client visto dall'app, per verificare `TRUSTED_PROXIES`. I comandi sono `app:evenings:purge` e `app:db:backup`.
+- Job periodici (cancellazione delle serate scadute e backup giornaliero) avviati da `GET /_jobs/run/{segreto}`, con il segreto nella variabile `JOBS_SECRET` (almeno 10 caratteri, confronto a tempo costante, 404 se assente o errato). L'URL è idempotente (al massimo un backup al giorno). In produzione i job girano una volta al giorno da cron sul container, con i comandi qui sotto; con `JOBS_SECRET` vuota l'URL è disattivato. Il segreto finisce nei log di accesso: va trattato come una password e rigenerato se esposto. La risposta mostra anche l'IP del client visto dall'app, per verificare `TRUSTED_PROXIES`. I comandi sono `app:evenings:purge` e `app:db:backup`.
 - Pagine di errore generiche in italiano (404 «Pagina non trovata», 429 «Troppe richieste»), senza dettagli tecnici.
-- Rate limiting per IP, con quattro limiti separati: creazione di serate 10 all'ora; apertura delle pagine `/s/…` e `/g/…` 300 ogni 5 minuti; aggiornamenti automatici e azioni dei Live Components 1.500 ogni 5 minuti; link con token inesistente 30 ogni 5 minuti, superati i quali l'IP è bloccato temporaneamente su tutte le rotte con token. Risposta 429 con pagina in italiano. Il limite più utile è quello sulla creazione: indovinare un token da 64 caratteri esadecimali è comunque impraticabile. In produzione l'app è dietro un reverse proxy, quindi `TRUSTED_PROXIES` va impostata con l'indirizzo del proxy e verificata con l'URL dei job. Il rate limiting è disattivato solo nell'ambiente `dev`, per le prove locali; resta attivo in `prod` e in `test`.
+- Rate limiting per IP, con quattro limiti separati: creazione di serate 10 all'ora; apertura delle pagine `/s/…` e `/g/…` 300 ogni 5 minuti; aggiornamenti automatici e azioni dei Live Components 1.500 ogni 5 minuti; link con token inesistente 30 ogni 5 minuti, superati i quali l'IP è bloccato temporaneamente su tutte le rotte con token. Risposta 429 con pagina in italiano. Con token da 10 caratteri esadecimali (circa mille miliardi di combinazioni) il limite sui token inesistenti è la protezione principale contro chi prova a indovinarli da un singolo IP; non protegge da tentativi distribuiti su molti IP. In produzione l'app è dietro un reverse proxy, quindi `TRUSTED_PROXIES` va impostata con l'indirizzo del proxy e verificata con l'URL dei job. Il rate limiting è disattivato solo nell'ambiente `dev`, per le prove locali; resta attivo in `prod` e in `test`.
 - Protezione CSRF e validazione lato server di tutti gli input.
 - Dati personali minimi (solo nomi di battesimo o soprannomi). Le serate vengono cancellate automaticamente 90 giorni dopo la data della serata, tramite un job avviato dall'URL segreto (vedi sotto); il periodo è indicato nella home.
 

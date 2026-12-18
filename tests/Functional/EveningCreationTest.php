@@ -52,7 +52,7 @@ final class EveningCreationTest extends WebTestCase
 
         self::assertResponseRedirects();
         $location = $this->client->getResponse()->headers->get('Location');
-        self::assertMatchesRegularExpression('#^/s/[0-9a-f]{64}$#', $location);
+        self::assertMatchesRegularExpression('#^/s/[0-9a-f]{10}$#', $location);
         self::assertSame(303, $this->client->getResponse()->getStatusCode());
 
         $evening = $this->findEvening(substr($location, 3));
@@ -162,7 +162,7 @@ final class EveningCreationTest extends WebTestCase
 
     public function testTokenAdminNonValidoDa404(): void
     {
-        $this->client->request('GET', '/s/'.str_repeat('a', 64));
+        $this->client->request('GET', '/s/'.str_repeat('a', 10));
         self::assertResponseStatusCodeSame(404);
 
         $this->client->request('GET', '/s/abc');

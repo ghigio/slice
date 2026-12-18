@@ -11,7 +11,7 @@ final class InviteTokenTest extends TestCase
     {
         $evening = new Evening('Serata', new \DateTimeImmutable('2026-10-19'), 'Org');
 
-        self::assertMatchesRegularExpression('/^[0-9a-f]{64}$/', $evening->getInviteToken());
+        self::assertMatchesRegularExpression('/^[0-9a-f]{10}$/', $evening->getInviteToken());
         self::assertNotSame($evening->getAdminToken(), $evening->getInviteToken());
     }
 
@@ -23,6 +23,6 @@ final class InviteTokenTest extends TestCase
         $evening->regenerateInviteToken();
 
         self::assertNotSame($old, $evening->getInviteToken());
-        self::assertMatchesRegularExpression('/^[0-9a-f]{64}$/', $evening->getInviteToken());
+        self::assertMatchesRegularExpression('/^[0-9a-f]{10}$/', $evening->getInviteToken());
     }
 }

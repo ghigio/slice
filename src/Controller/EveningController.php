@@ -39,13 +39,13 @@ final class EveningController extends AbstractController
         return $this->render('evening/new.html.twig', ['form' => $form]);
     }
 
-    #[Route('/s/{adminToken}', name: 'evening_admin', requirements: ['adminToken' => '[0-9a-f]{64}'], methods: ['GET'])]
+    #[Route('/s/{adminToken}', name: 'evening_admin', requirements: ['adminToken' => '[0-9a-f]{10}'], methods: ['GET'])]
     public function admin(#[MapEntity(mapping: ['adminToken' => 'adminToken'])] Evening $evening): Response
     {
         return $this->render('evening/admin.html.twig', ['evening' => $evening]);
     }
 
-    #[Route('/s/{adminToken}/g/{token}', name: 'evening_eater_pizzas', requirements: ['adminToken' => '[0-9a-f]{64}', 'token' => '[0-9a-f]{64}'], methods: ['GET'])]
+    #[Route('/s/{adminToken}/g/{token}', name: 'evening_eater_pizzas', requirements: ['adminToken' => '[0-9a-f]{10}', 'token' => '[0-9a-f]{10}'], methods: ['GET'])]
     public function eaterPizzas(
         #[MapEntity(mapping: ['adminToken' => 'adminToken'])] Evening $evening,
         #[MapEntity(mapping: ['token' => 'token'])] Eater $eater,

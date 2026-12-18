@@ -49,7 +49,7 @@ final class InviteTest extends WebTestCase
 
         self::assertSame(303, $this->client->getResponse()->getStatusCode());
         $location = $this->client->getResponse()->headers->get('Location');
-        self::assertMatchesRegularExpression('#^/g/[0-9a-f]{64}$#', $location);
+        self::assertMatchesRegularExpression('#^/g/[0-9a-f]{10}$#', $location);
         $eater = $this->em->getRepository(Eater::class)->findOneBy(['token' => substr($location, 3)]);
         self::assertSame('Famiglia Verdi', $eater->getName());
         self::assertSame($this->evening->getId(), $eater->getEvening()->getId());
@@ -100,7 +100,7 @@ final class InviteTest extends WebTestCase
 
     public function testTokenInesistenteERigeneratoDanno404(): void
     {
-        $this->client->request('GET', '/i/'.str_repeat('0', 64));
+        $this->client->request('GET', '/i/'.str_repeat('0', 10));
         self::assertResponseStatusCodeSame(404);
 
         $old = $this->inviteUrl();

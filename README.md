@@ -40,7 +40,7 @@ I valori predefiniti sono in `.env`; le modifiche locali vanno in `.env.local` (
 | `APP_SECRET` | Stringa casuale segreta, obbligatoria in produzione |
 | `DATABASE_URL` | Connessione al database, vedi sotto |
 | `DEFAULT_URI` | URL pubblico dell'app, usato dai comandi console |
-| `JOBS_SECRET` | Segreto (almeno 32 caratteri) dell'URL `/_jobs/run/{segreto}` che avvia pulizia e backup; vuoto = URL disattivato |
+| `JOBS_SECRET` | Segreto (almeno 10 caratteri) dell'URL `/_jobs/run/{segreto}` che avvia pulizia e backup; vuoto = URL disattivato |
 | `BACKUP_DIR` | Cartella dei backup giornalieri del database (predefinita `var/backups`) |
 | `TRUSTED_PROXIES` | Proxy fidati davanti all'app, per vedere l'IP reale dei client nel rate limiting (vedi deploy) |
 | `ADMIN_USERNAME` | Username dell'unico account dell'area `/gestione` (pizzerie e menu) |
@@ -87,14 +87,14 @@ APP_DEBUG=0
 APP_SECRET=<stringa casuale>
 DATABASE_URL="sqlite:////srv/data/slice/app.sqlite"
 DEFAULT_URI=https://slice.ghisoft.com
-JOBS_SECRET=<vuoto, oppure almeno 32 caratteri casuali: vedi il punto 4>
+JOBS_SECRET=<vuoto, oppure almeno 10 caratteri casuali: vedi il punto 4>
 TRUSTED_PROXIES=192.168.50.10
 BACKUP_DIR=/srv/data/slice/backup
 ADMIN_USERNAME=<utente>
 ADMIN_PASSWORD_HASH='<hash>'
 ```
 
-Database e backup devono stare in `/srv/data/slice`: la cartella `var/` viene ricreata vuota a ogni rilascio, quindi un database in `var/data/` o backup in `var/backups/` andrebbero persi al push successivo. Il file `app.sqlite` è anche quello che lo script di rilascio copia prima delle migrazioni. Per generare i segreti: `php -r 'echo bin2hex(random_bytes(32)), PHP_EOL;'`. Lo script di rilascio non compila le variabili (`dump-env`), quindi i file `.env` vengono riletti a ogni richiesta e una modifica vale subito, senza nuovo rilascio.
+Database e backup devono stare in `/srv/data/slice`: la cartella `var/` viene ricreata vuota a ogni rilascio, quindi un database in `var/data/` o backup in `var/backups/` andrebbero persi al push successivo. Il file `app.sqlite` è anche quello che lo script di rilascio copia prima delle migrazioni. Per generare i segreti: `php -r 'echo bin2hex(random_bytes(5)), PHP_EOL;'` (10 caratteri; `APP_SECRET` conviene più lunga, per esempio con `random_bytes(32)`). Lo script di rilascio non compila le variabili (`dump-env`), quindi i file `.env` vengono riletti a ogni richiesta e una modifica vale subito, senza nuovo rilascio.
 
 ### 3. Rilascio
 

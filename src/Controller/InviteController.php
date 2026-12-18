@@ -19,7 +19,7 @@ use Symfony\Component\Routing\Attribute\Route;
  */
 final class InviteController extends AbstractController
 {
-    #[Route('/i/{inviteToken}', name: 'evening_invite', requirements: ['inviteToken' => '[0-9a-f]{64}'], methods: ['GET', 'POST'])]
+    #[Route('/i/{inviteToken}', name: 'evening_invite', requirements: ['inviteToken' => '[0-9a-f]{10}'], methods: ['GET', 'POST'])]
     public function show(
         #[MapEntity(mapping: ['inviteToken' => 'inviteToken'])] Evening $evening,
         Request $request,

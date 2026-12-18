@@ -14,7 +14,7 @@ use Symfony\Component\Filesystem\Filesystem;
  */
 final class JobsTest extends WebTestCase
 {
-    private const string SECRET = 'segreto-di-test-0123456789abcdef0123456789abcdef';
+    private const string SECRET = 'segreto-10';
 
     protected function setUp(): void
     {

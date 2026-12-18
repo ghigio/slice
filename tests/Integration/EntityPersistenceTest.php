@@ -75,14 +75,14 @@ final class EntityPersistenceTest extends KernelTestCase
         self::assertSame('margherita', $pizza->getNormalizedName());
     }
 
-    public function testTokenCasualiDa64CaratteriEsadecimali(): void
+    public function testTokenCasualiDa10CaratteriEsadecimali(): void
     {
         $evening = new Evening('Serata', new \DateTimeImmutable('2026-10-19'), 'Org');
         $a = new Eater($evening, 'A');
         $b = new Eater($evening, 'B');
 
         foreach ([$evening->getAdminToken(), $a->getToken(), $b->getToken()] as $token) {
-            self::assertMatchesRegularExpression('/^[0-9a-f]{64}$/', $token);
+            self::assertMatchesRegularExpression('/^[0-9a-f]{10}$/', $token);
         }
         self::assertCount(3, array_unique([$evening->getAdminToken(), $a->getToken(), $b->getToken()]));
     }

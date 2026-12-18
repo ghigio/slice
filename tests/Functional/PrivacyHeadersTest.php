@@ -39,7 +39,7 @@ final class PrivacyHeadersTest extends WebTestCase
     public function testAncheGliErroriNonSonoIndicizzabili(): void
     {
         $client = self::createClient();
-        $client->request('GET', '/g/'.str_repeat('0', 64));
+        $client->request('GET', '/g/'.str_repeat('0', 10));
 
         self::assertResponseStatusCodeSame(404);
         self::assertResponseHeaderSame('X-Robots-Tag', 'noindex, nofollow');
@@ -48,7 +48,7 @@ final class PrivacyHeadersTest extends WebTestCase
     public function testPagina404GenericaInItaliano(): void
     {
         $client = self::createClient(['debug' => false]);
-        $client->request('GET', '/s/'.str_repeat('a', 64));
+        $client->request('GET', '/s/'.str_repeat('a', 10));
 
         self::assertResponseStatusCodeSame(404);
         self::assertSelectorTextContains('h1', 'Pagina non trovata');
