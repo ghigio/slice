@@ -18,15 +18,15 @@ Non ci sono account utente: l'accesso avviene solo tramite link segreti. Il nome
 
 ## Stack e hosting
 
-Scelta: Symfony su fortrabbit, con database SQLite salvato in un file sullo storage persistente, pubblicato su un sottodominio del dominio personale (es. `pizza.miodominio.it`) con HTTPS. Alternativa: MySQL gestito da fortrabbit, se una delle verifiche qui sotto fallisce.
+Scelta: Symfony su un container Proxmox gestito dallo sviluppatore (Caddy e PHP-FPM 8.4, dietro un reverse proxy che gestisce l'HTTPS), con database SQLite salvato in un file nella cartella dati condivisa tra i rilasci (`/srv/data/slice`), pubblicato su `slice.ghisoft.com`. Alternativa: MySQL, se una delle verifiche qui sotto fallisce.
 
-Perché: fortrabbit offre PHP con storage persistente e deploy automatico al push sul repository GitHub collegato, in linea con le competenze PHP dello sviluppatore. Con al massimo 300 pizze per serata e poche decine di utenti contemporanei SQLite basta e non richiede un servizio database separato. Doctrine astrae il database, quindi il passaggio a MySQL richiede solo di cambiare `DATABASE_URL` e rigenerare le migrazioni.
+Perché: il container offre PHP con storage persistente e rilascio automatico al push sul remote `prod`, in linea con le competenze PHP dello sviluppatore. Con al massimo 300 pizze per serata e poche decine di utenti contemporanei SQLite basta e non richiede un servizio database separato. Doctrine astrae il database, quindi il passaggio a MySQL richiede solo di cambiare `DATABASE_URL` e rigenerare le migrazioni.
 
-Verifiche da fare su fortrabbit prima di adottare SQLite (se una fallisce si usa MySQL):
+Verifiche da fare in produzione per SQLite (se una fallisce si usa MySQL):
 
-- [x] PHP 8.4 è selezionabile e l'estensione `pdo_sqlite` risulta attiva (pagina di prova temporanea, da cancellare subito dopo).
-- [x] Il file del database sopravvive a un nuovo deploy: con `/var/data` escluso nel deploy file, creare un record, rifare il deploy, verificare che il record ci sia ancora. La strategia di deploy predefinita di fortrabbit (`replace`) cancella i file non presenti nel pacchetto di deploy, quindi l'esclusione è indispensabile.
-- [x] È chiaro se il piano include backup dello storage; in caso contrario si usa il comando di backup descritto sotto. Esito: backup giornalieri con una sola copia conservata, quindi il comando `app:db:backup` è necessario.
+- [x] PHP 8.4 con l'estensione `pdo_sqlite` attiva (il primo rilascio ha eseguito le migrazioni).
+- [ ] Il file del database sopravvive a un nuovo rilascio: con `DATABASE_URL` in `/srv/data/slice`, creare un record, rifare il rilascio, verificare che il record ci sia ancora. Lo script di rilascio ricrea `var/` vuota a ogni versione, quindi il database non può stare in `var/data/`.
+- [ ] I backup giornalieri sopravvivono ai rilasci: la cartella di `app:db:backup` deve stare in `/srv/data/slice`. Lo script di rilascio copia il database solo prima di ogni rilascio, quindi il comando `app:db:backup` resta necessario.
 
 | Componente | Scelta |
 | --- | --- |
@@ -35,17 +35,17 @@ Verifiche da fare su fortrabbit prima di adottare SQLite (se una fallisce si usa
 | Persistenza | Doctrine ORM e Doctrine Migrations |
 | Interfaccia | Twig + Symfony UX Live Components e Turbo; Bootstrap 5.3 tramite AssetMapper (importmap), senza Node né build frontend |
 | Aggiornamento dati | Polling dei Live Components ogni 15 secondi, niente websocket |
-| Database | SQLite in `var/data/app.db`, fuori dalla cartella pubblica e non versionato, con `journal_mode=WAL` e `foreign_keys=ON`; alternativa MySQL di fortrabbit |
+| Database | SQLite in `var/data/app.db` in locale e in `/srv/data/slice/app.sqlite` in produzione, fuori dalla cartella pubblica e non versionato, con `journal_mode=WAL` e `foreign_keys=ON`; alternativa MySQL |
 | Altri componenti | Validator, protezione CSRF, RateLimiter; job periodici avviati da un URL segreto (vedi «Sicurezza e privacy») |
 | Test | PHPUnit, con test unitari sull'algoritmo di sconto e test funzionali sui flussi |
 | Ambiente locale | Lando, servizio unico PHP 8.4 + Apache, nessun database server |
-| Deploy | Push sul repository GitHub `slice`, collegato a fortrabbit tramite GitHub App; impostazioni versionate in `.fortrabbit/deploy.yml` (comandi di build, migrazioni Doctrine dopo il deploy, esclusione di `/var/data` e `/var/backups`) |
+| Deploy | `git push prod main` verso il repository bare sul container; l'hook `post-receive` lancia lo script di rilascio del server (composer, asset, backup del database, migrazioni Doctrine, cambio del link `current`) |
 
 Le migrazioni su SQLite vanno scritte senza ricreare tabelle con `DROP TABLE` (come fa a volte `doctrine:migrations:diff`): con `foreign_keys=ON` cancellerebbero a cascata gruppi e pizze. Il test `MigrationsPreserveDataTest` lo verifica.
 
 Con SQLite serve un backup giornaliero (comando `app:db:backup`, avviato anche dall'URL segreto dei job): crea una copia coerente del database con `VACUUM INTO` in `var/backups/` e conserva le ultime 7 copie. Con MySQL il comando non serve.
 
-Claude Code deve includere un file `README.md` con le istruzioni di installazione locale, la configurazione delle variabili d'ambiente (incluse le due varianti di `DATABASE_URL`), i passi di deploy su fortrabbit (GitHub App e deploy file), il collegamento del dominio personalizzato e come scaricare i backup. Prima di scrivere le istruzioni di deploy deve verificare la documentazione aggiornata di fortrabbit e quella di Symfony.
+Claude Code deve includere un file `README.md` con le istruzioni di installazione locale, la configurazione delle variabili d'ambiente (incluse le due varianti di `DATABASE_URL`), i passi di rilascio sul container Proxmox, la configurazione del reverse proxy e come scaricare i backup. Prima di scrivere le istruzioni di deploy deve verificare lo script di rilascio del server e la documentazione di Symfony.
 
 ## Ruoli, link e ciclo di vita
 
@@ -281,7 +281,7 @@ Regole di implementazione:
 - Header `X-Robots-Tag: noindex` e meta `noindex` su tutte le pagine tranne la home.
 - Job periodici (cancellazione delle serate scadute e backup giornaliero) avviati da `GET /_jobs/run/{segreto}`, con il segreto nella variabile `JOBS_SECRET` (almeno 32 caratteri, confronto a tempo costante, 404 se assente o errato). L'URL è idempotente (al massimo un backup al giorno) e va richiamato almeno una volta al giorno da un servizio di cron esterno o a mano. Il segreto finisce nei log di accesso: va trattato come una password e rigenerato se esposto. La risposta mostra anche l'IP del client visto dall'app, per verificare `TRUSTED_PROXIES`. Gli stessi job sono disponibili come comandi `app:evenings:purge` e `app:db:backup`.
 - Pagine di errore generiche in italiano (404 «Pagina non trovata», 429 «Troppe richieste»), senza dettagli tecnici.
-- Rate limiting per IP, con quattro limiti separati: creazione di serate 10 all'ora; apertura delle pagine `/s/…` e `/g/…` 300 ogni 5 minuti; aggiornamenti automatici e azioni dei Live Components 1.500 ogni 5 minuti; link con token inesistente 30 ogni 5 minuti, superati i quali l'IP è bloccato temporaneamente su tutte le rotte con token. Risposta 429 con pagina in italiano. Il limite più utile è quello sulla creazione: indovinare un token da 64 caratteri esadecimali è comunque impraticabile. Su fortrabbit l'app riceve direttamente l'IP reale dei client (verificato il 26/10/2026 con l'URL dei job), quindi `TRUSTED_PROXIES` non va impostata; la verifica va ripetuta se si aggiunge un proxy. Il rate limiting è disattivato solo nell'ambiente `dev`, per le prove locali; resta attivo in `prod` e in `test`.
+- Rate limiting per IP, con quattro limiti separati: creazione di serate 10 all'ora; apertura delle pagine `/s/…` e `/g/…` 300 ogni 5 minuti; aggiornamenti automatici e azioni dei Live Components 1.500 ogni 5 minuti; link con token inesistente 30 ogni 5 minuti, superati i quali l'IP è bloccato temporaneamente su tutte le rotte con token. Risposta 429 con pagina in italiano. Il limite più utile è quello sulla creazione: indovinare un token da 64 caratteri esadecimali è comunque impraticabile. In produzione l'app è dietro un reverse proxy, quindi `TRUSTED_PROXIES` va impostata con l'indirizzo del proxy e verificata con l'URL dei job. Il rate limiting è disattivato solo nell'ambiente `dev`, per le prove locali; resta attivo in `prod` e in `test`.
 - Protezione CSRF e validazione lato server di tutti gli input.
 - Dati personali minimi (solo nomi di battesimo o soprannomi). Le serate vengono cancellate automaticamente 90 giorni dopo la data della serata, tramite un job avviato dall'URL segreto (vedi sotto); il periodo è indicato nella home.
 
@@ -308,7 +308,7 @@ I casi seguenti vanno implementati come test unitari di `DiscountCalculator` con
 
 Test di riepilogo (caso 1): Famiglia A con le pizze da 7,00 e 8,00 €, Famiglia B con quelle da 12,00 e 6,50 €; la Famiglia A è dell'organizzatore. Quote attese: A 13,43 € (nessun rimborso), B 16,57 €; totale da ricevere 16,57 €.
 
-Criteri di accettazione (spuntati quelli verificati dai test automatici in `tests/Functional/AcceptanceTest.php` e negli altri test; restano da verificare a mano la prova con due telefoni reali e il funzionamento su fortrabbit con il dominio in HTTPS):
+Criteri di accettazione (spuntati quelli verificati dai test automatici in `tests/Functional/AcceptanceTest.php` e negli altri test; restano da verificare a mano la prova con due telefoni reali e il funzionamento in produzione con il dominio in HTTPS):
 
 - [x] Si crea una serata dalla home e si ottiene il link admin con avviso di salvataggio.
 - [x] Si creano gruppi, se ne indica uno come proprio e si condividono i link (copia e WhatsApp).
@@ -320,7 +320,7 @@ Criteri di accettazione (spuntati quelli verificati dai test automatici in `test
 - [x] Cambiando modalità o totale, tutte le quote si aggiornano.
 - [x] La differenza da arrotondamento compare solo nella pagina admin, con il messaggio corretto.
 - [x] L'organizzatore segna i rimborsi e vede totale ricevuto e mancante; il gruppo vede «Rimborsato il …».
-- [ ] Tutti i test passano e l'app funziona su fortrabbit con il dominio personalizzato in HTTPS.
+- [ ] Tutti i test passano e l'app funziona in produzione su `slice.ghisoft.com` in HTTPS.
 
 ## Fuori ambito e piano di lavoro
 
@@ -328,7 +328,7 @@ Criteri di accettazione (spuntati quelli verificati dai test automatici in `test
 
 **Piano di lavoro per Claude Code**, da eseguire in ordine e con un commit per fase:
 
-1. Verifiche SQLite su fortrabbit (sezione Stack), poi setup del progetto Symfony con Doctrine, Symfony UX, Bootstrap, PHPUnit e SQLite; `README.md` iniziale.
+1. Verifiche SQLite in produzione (sezione Stack), poi setup del progetto Symfony con Doctrine, Symfony UX, Bootstrap, PHPUnit e SQLite; `README.md` iniziale.
 2. Entità Doctrine, relazioni e migrazioni secondo il modello dati.
 3. `DiscountCalculator` con tutti i test della tabella dei casi; non proseguire finché non passano.
 4. Home e creazione serata.
@@ -337,7 +337,7 @@ Criteri di accettazione (spuntati quelli verificati dai test automatici in `test
 7. Lista per il pizzaiolo e avviso prezzi incoerenti.
 8. Conto, scelta modalità, anteprima, riepiloghi e rimborsi.
 9. Sicurezza: verifiche di appartenenza, rate limiting, noindex, cancellazione automatica dopo 90 giorni, backup giornaliero del database; test feature sui criteri di accettazione.
-10. Rifinitura grafica mobile, tema scuro, istruzioni di deploy su fortrabbit e collegamento del dominio.
+10. Rifinitura grafica mobile, tema scuro, istruzioni di deploy sul container Proxmox e collegamento del dominio.
 
 In caso di ambiguità non coperte da questo documento, Claude Code deve chiedere prima di decidere, salvo dettagli puramente grafici.
 

@@ -1,4 +1,4 @@
-# Limiti per IP. Su fortrabbit l'IP reale dipende da TRUSTED_PROXIES (vedi README).
+# Limiti per IP. Dietro il reverse proxy l'IP reale dipende da TRUSTED_PROXIES (vedi README).
 framework:
     cache:
         pools:

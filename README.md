@@ -2,7 +2,7 @@
 
 Web app mobile-first per gestire l'ordine di pizze di un gruppo di famiglie e dividere il conto. Requisiti completi in [`docs/REQUISITI.md`](docs/REQUISITI.md).
 
-Stack: Symfony 8.1 (PHP 8.4), Doctrine ORM e Migrations, Twig con Symfony UX Live Components e Turbo, Bootstrap 5.3 tramite AssetMapper (nessun Node), SQLite. Hosting su fortrabbit.
+Stack: Symfony 8.1 (PHP 8.4), Doctrine ORM e Migrations, Twig con Symfony UX Live Components e Turbo, Bootstrap 5.3 tramite AssetMapper (nessun Node), SQLite. Hosting su container Proxmox con Caddy e PHP-FPM.
 
 ## Sviluppo locale
 
@@ -32,7 +32,7 @@ In sviluppo gli asset sono serviti dinamicamente da AssetMapper: non eseguire `a
 
 ## Variabili d'ambiente
 
-I valori predefiniti sono in `.env`; le modifiche locali vanno in `.env.local` (non versionato). In produzione si impostano dalla dashboard di fortrabbit.
+I valori predefiniti sono in `.env`; le modifiche locali vanno in `.env.local` (non versionato). In produzione si impostano in `/srv/data/slice/.env.local` (vedi «Deploy in produzione»).
 
 | Variabile | Descrizione |
 | --- | --- |
@@ -45,7 +45,7 @@ I valori predefiniti sono in `.env`; le modifiche locali vanno in `.env.local` (
 | `ADMIN_USERNAME` | Username dell'unico account dell'area `/gestione` (pizzerie e menu) |
 | `ADMIN_PASSWORD_HASH` | Hash della password di quell'account; con una delle due variabili vuota nessuno può entrare |
 
-Per l'area `/gestione` si genera l'hash della password con `lando console security:hash-password` e lo si copia in `ADMIN_PASSWORD_HASH`. Nei file `.env` va tra apici singoli (`ADMIN_PASSWORD_HASH='$2y$13$…'`) perché contiene `$`; su fortrabbit si incolla così com'è nella dashboard. Il login blocca dopo 5 tentativi falliti al minuto.
+Per l'area `/gestione` si genera l'hash della password con `lando console security:hash-password` e lo si copia in `ADMIN_PASSWORD_HASH`. Nei file `.env` va tra apici singoli (`ADMIN_PASSWORD_HASH='$2y$13$…'`) perché contiene `$`. Il login blocca dopo 5 tentativi falliti al minuto.
 
 `DATABASE_URL`, variante SQLite (predefinita):
 
@@ -53,7 +53,7 @@ Per l'area `/gestione` si genera l'hash della password con `lando console securi
 DATABASE_URL="sqlite:///%kernel.project_dir%/var/data/app.db"
 ```
 
-Variante MySQL gestito da fortrabbit (da usare solo se le verifiche SQLite falliscono; credenziali dalla dashboard):
+Variante MySQL (non usata in produzione):
 
 ```
 DATABASE_URL="mysql://UTENTE:PASSWORD@HOST:3306/DATABASE?serverVersion=8.0&charset=utf8mb4"
@@ -61,91 +61,93 @@ DATABASE_URL="mysql://UTENTE:PASSWORD@HOST:3306/DATABASE?serverVersion=8.0&chars
 
 Su SQLite ogni connessione attiva `journal_mode=WAL` e `foreign_keys=ON` (`src/Doctrine/SqlitePragmaMiddleware.php`). I test usano `var/data/test.db`.
 
-## Deploy su fortrabbit
+## Deploy in produzione
 
-Riferimenti verificati il 26/10/2026: documentazione fortrabbit (deploy con GitHub App, deploy file, domini esterni, HTTPS, SSH/SFTP/scp, variabili d'ambiente) e documentazione Symfony sui proxy (`deployment/proxies`). Dove la documentazione fortrabbit non dà un valore (target del CNAME, tempi del certificato), il valore si legge nella dashboard.
+L'app gira in un container Proxmox con Caddy e PHP-FPM 8.4, sullo stesso nodo dell'app `gas`. Caddy serve `slice.ghisoft.com` in HTTP; l'HTTPS è gestito dal reverse proxy a monte del container.
 
-### 1. Creazione dell'app
+### 1. Struttura sul server
 
-1. Installa la GitHub App di fortrabbit sul tuo account GitHub (in fase di registrazione o dalle impostazioni dell'account nella dashboard) e concedi l'accesso al repository `slice`.
-2. Crea l'app scegliendo il repository esistente. Ogni branch corrisponde a un environment: collega `main` all'environment di produzione.
-3. Nelle impostazioni PHP dell'environment scegli **PHP 8.4** e verifica che l'estensione **pdo_sqlite** sia attiva.
-4. Se non hai scelto il template Symfony, imposta il root path su `public`.
+| Percorso | Contenuto |
+| --- | --- |
+| `/srv/git/slice.git` | Repository bare che riceve i push |
+| `/srv/www/slice/releases/<AAAAMMGG_HHMMSS>` | Una cartella per rilascio (restano le ultime 5) |
+| `/srv/www/slice/current` | Link al rilascio attivo; la document root di Caddy è `current/public` |
+| `/srv/data/slice` | Dati condivisi tra i rilasci: `.env.local`, log, backup |
+
+PHP-FPM usa un pool dedicato (`/etc/php/8.4/fpm/pool.d/slice.conf`) con nome di sezione `[slice]`, utente `slice`, socket `/run/php/php8.4-fpm-slice.sock` e `open_basedir` limitato a `/srv/www/slice`, `/srv/data/slice` e `/tmp`. Il nome della sezione deve essere diverso da quello di ogni altro pool: due sezioni con lo stesso nome vengono unite e una delle due app smette di rispondere («No input file specified.»).
 
 ### 2. Variabili d'ambiente
 
-Nell'editor delle variabili dell'environment (sintassi dotenv, una `CHIAVE=valore` per riga; salvando si sostituisce l'intero elenco):
+Si impostano in `/srv/data/slice/.env.local`, che ogni rilascio collega nella propria cartella:
 
 ```
 APP_ENV=prod
 APP_DEBUG=0
 APP_SECRET=<stringa casuale>
-DATABASE_URL="sqlite:///%kernel.project_dir%/var/data/app.db"
-DEFAULT_URI=https://pizza.tuodominio.it
+DATABASE_URL="sqlite:////srv/data/slice/app.sqlite"
+DEFAULT_URI=https://slice.ghisoft.com
 JOBS_SECRET=<almeno 32 caratteri casuali>
-TRUSTED_PROXIES=<vedi il punto 5>
+TRUSTED_PROXIES=<IP del reverse proxy, vedi il punto 5>
+ADMIN_USERNAME=<utente>
+ADMIN_PASSWORD_HASH='<hash>'
 ```
 
-Per generare i segreti: `php -r 'echo bin2hex(random_bytes(32)), PHP_EOL;'`. La documentazione non dice se la modifica delle variabili richiede un nuovo deploy: se l'app non vede un valore aggiornato, rifai il deploy.
+Il database deve stare in `/srv/data/slice`: la cartella `var/` viene ricreata vuota a ogni rilascio, quindi un database in `var/data/` andrebbe perso al push successivo. Il file `app.sqlite` è anche quello che lo script di rilascio copia prima delle migrazioni. Per generare i segreti: `php -r 'echo bin2hex(random_bytes(32)), PHP_EOL;'`. Dopo una modifica serve un nuovo rilascio, perché la cache di Symfony viene ricostruita solo durante il rilascio.
 
-### 3. Deploy
+### 3. Rilascio
 
-Ogni push sul branch collegato avvia il deploy. Le impostazioni sono in `.fortrabbit/deploy.yml` e, quando il file esiste, sostituiscono i campi corrispondenti della dashboard (restano in dashboard branch, trigger, permessi di deploy, versioni di PHP e Node):
+```
+git push prod main
+```
 
-- build: `composer install --no-dev`, `importmap:install`, `asset-map:compile`; se la build fallisce resta online il codice precedente;
-- dopo il deploy: creazione di `var/data` e `var/backups`, migrazioni Doctrine, `cache:clear`; se un comando fallisce il deploy risulta fallito ma il nuovo codice è già online;
-- strategia `replace` con esclusione di `/var/data` e `/var/backups`, così database e backup non vengono cancellati.
+Il remote `prod` è `deploy@192.168.50.12:/srv/git/slice.git`. L'hook `post-receive` rilascia solo il ramo `main` e lancia `/usr/local/sbin/deploy-app slice <commit>`, che:
+
+1. estrae il commit in una nuova cartella sotto `releases/`;
+2. esegue `composer install --no-dev --optimize-autoloader` e controlla la sintassi dei file PHP;
+3. collega `.env.local` e `var/log` da `/srv/data/slice`;
+4. esegue `importmap:install`, `cache:clear` e `asset-map:compile`;
+5. se esiste `/srv/data/slice/app.sqlite`, ne salva una copia in `/srv/data/slice/backup/pre-<data>.sqlite` (restano le ultime 10);
+6. esegue le migrazioni Doctrine;
+7. sposta il link `current` sul nuovo rilascio e ricarica PHP-FPM.
+
+Se un passo fallisce prima dell'attivazione, la nuova cartella viene cancellata e resta attivo il rilascio precedente. Attenzione: le migrazioni girano prima dell'attivazione, quindi se un passo successivo fallisce il codice precedente resta online con il database già migrato.
 
 ### 4. Job periodici
 
 Pulizia delle serate scadute (90 giorni dopo la data) e backup giornaliero partono dall'URL segreto:
 
 ```
-curl -fsS https://pizza.tuodominio.it/_jobs/run/<JOBS_SECRET>
+curl -fsS https://slice.ghisoft.com/_jobs/run/<JOBS_SECRET>
 ```
 
-Va chiamato almeno una volta al giorno, per esempio da un servizio di cron esterno o a mano; chiamarlo più volte è innocuo (un solo backup al giorno). Con segreto assente, troppo corto o errato risponde 404. Il segreto compare nei log di accesso: trattalo come una password e rigeneralo se esposto. La risposta riporta serate cancellate, esito del backup, IP del client visto dall'app e header `X-Forwarded-For`.
+Va chiamato almeno una volta al giorno; chiamarlo più volte è innocuo (un solo backup al giorno). Con segreto assente, troppo corto o errato risponde 404. Il segreto compare nei log di accesso: trattalo come una password e rigeneralo se esposto. La risposta riporta serate cancellate, esito del backup, IP del client visto dall'app e header `X-Forwarded-For`. In alternativa, sul server: `bin/console app:evenings:purge` e `bin/console app:db:backup`, eseguiti come utente `slice` dalla cartella `current`.
+
+Da fare: la chiamata giornaliera non è ancora pianificata.
 
 ### 5. Proxy fidati e rate limiting
 
 Il rate limiting è attivo in `prod` e in `test`, con limiti ridotti per i test. In `dev` è disattivato (parametro `app.rate_limiting` in `config/services.yaml`) per provare l'app senza blocchi. In produzione `APP_ENV` deve essere `prod`.
 
-I limiti per IP funzionano solo se l'app vede l'IP reale dei client. La documentazione fortrabbit non descrive proxy o header inoltrati, quindi va verificato:
+I limiti per IP funzionano solo se l'app vede l'IP reale dei client. Dietro il reverse proxy l'app riceve l'IP del proxy, quindi bisogna indicarlo in `TRUSTED_PROXIES`. `config/packages/framework.yaml` considera affidabili gli header `x-forwarded-for`, `x-forwarded-proto` e `x-forwarded-port`, ma non `x-forwarded-host`: si fida di quest'ultimo solo se il proxy lo imposta sempre. Per la verifica:
 
-1. Senza `TRUSTED_PROXIES`, apri l'URL dei job dal telefono con la rete mobile e confronta «IP del client» con il tuo IP pubblico.
-2. Se coincide, non serve altro.
-3. Se «IP del client» è un indirizzo interno e il tuo IP compare in `X-Forwarded-For`, l'app è dietro un proxy. Se conosci gli indirizzi del proxy, indicali (`TRUSTED_PROXIES=10.0.0.0/8`, per esempio); altrimenti la documentazione Symfony consente `TRUSTED_PROXIES=127.0.0.1,REMOTE_ADDR` solo se l'app è raggiungibile esclusivamente attraverso il proxy, perché in caso contrario un client potrebbe falsificare il proprio IP. Nel dubbio chiedi conferma al supporto fortrabbit.
-4. Ripeti il punto 1: «IP del client» deve mostrare il tuo IP pubblico.
+1. Apri l'URL dei job dal telefono con la rete mobile e confronta «IP del client» con l'IP pubblico del telefono.
+2. Se «IP del client» è l'indirizzo del proxy, imposta `TRUSTED_PROXIES` con quell'indirizzo (non `REMOTE_ADDR`, a meno che il container sia raggiungibile solo attraverso il proxy), rifai il rilascio e ripeti il punto 1.
 
-Esito della verifica (26/10/2026): da rete mobile «IP del client» coincide con l'IP pubblico del telefono, quindi l'app riceve direttamente l'IP reale e `TRUSTED_PROXIES` **non va impostata**. Se in futuro si aggiunge un proxy (per esempio Cloudflare), la verifica va ripetuta.
+### 6. Backup
 
-### 6. Dominio personalizzato e HTTPS
+I backup sono di due tipi:
 
-1. In dashboard: *New* → *Add a new domain*, scegli l'environment, il tipo *external domain* e inserisci il sottodominio (es. `pizza.tuodominio.it`).
-2. Dal tuo provider DNS crea un record **CNAME** per il sottodominio con il valore mostrato nella panoramica del dominio in dashboard. Rimuovi eventuali record AAAA del sottodominio e non toccare gli altri record (soprattutto MX). Se il dominio ha record CAA, ne serve uno per `letsencrypt.org`.
-3. Attendi la propagazione DNS (dipende dal TTL dei vecchi record). Il certificato Let's Encrypt viene emesso e rinnovato automaticamente; le richieste HTTP ricevono un redirect 301 verso HTTPS.
-4. Aggiorna `DEFAULT_URI` con il nuovo indirizzo e verifica che la home risponda in HTTPS.
+- copia automatica prima di ogni rilascio, in `/srv/data/slice/backup/pre-<data>.sqlite` (ultime 10);
+- backup giornaliero dell'app (`app:db:backup` o URL dei job), con `VACUUM INTO` in `var/backups/app-AAAA-MM-GG.sqlite` (ultime 7).
 
-### 7. Backup
+Limite noto: `var/backups/` sta dentro la cartella del rilascio, quindi i backup giornalieri si perdono al rilascio successivo. Va spostata la cartella dei backup (`app.backup_dir` in `config/services.yaml`) sotto `/srv/data/slice`.
 
-I backup dell'app sono in `var/backups/app-AAAA-MM-GG.sqlite` (ultime 7 copie). fortrabbit fa inoltre un proprio backup giornaliero dello storage, ma ne conserva una sola copia.
-
-Download di una copia (serve una chiave SSH registrata; utente e host sono nella dashboard):
+Download di una copia:
 
 ```
-scp {app-env-id}@ssh.{region}.frbit.app:var/backups/app-2026-10-31.sqlite ./
+scp -i ~/.ssh/id_home deploy@192.168.50.12:/srv/data/slice/backup/<file>.sqlite ./
 ```
 
-In alternativa con un client SFTP: host `ssh.{region}.frbit.app`, utente `{app-env-id}`, porta 22, autenticazione con chiave SSH.
+L'utente `deploy` può non avere i permessi di lettura su `/srv/data/slice`: in quel caso la copia va fatta da root.
 
-Ripristino: carica la copia come `var/data/app.db` (per esempio con `scp ./app-2026-10-31.sqlite {app-env-id}@ssh.{region}.frbit.app:var/data/app.db`), elimina eventuali `var/data/app.db-wal` e `var/data/app.db-shm` e verifica il sito. Conviene farlo quando nessuno sta usando l'app.
-
-## Verifiche SQLite su fortrabbit
-
-| Verifica | Esito |
-| --- | --- |
-| PHP 8.4 selezionabile e `pdo_sqlite` attiva | Superata (20/10/2026) |
-| Il file del database sopravvive a un nuovo deploy | Superata (20/10/2026), con `/var/data` escluso in `.fortrabbit/deploy.yml` |
-| Backup dello storage inclusi nel piano | Giornalieri, ma viene conservata una sola copia |
-
-Esito: si adotta SQLite. Poiché fortrabbit conserva un solo backup, resta necessario il backup dell'app (URL dei job o comando `app:db:backup`), che mantiene le ultime 7 copie in `var/backups/`.
+Ripristino: con l'app ferma o inattiva, sostituisci `/srv/data/slice/app.sqlite` con la copia (proprietario `slice`), elimina eventuali `app.sqlite-wal` e `app.sqlite-shm` e verifica il sito.

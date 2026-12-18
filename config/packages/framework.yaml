@@ -3,7 +3,7 @@ framework:
     secret: '%env(APP_SECRET)%'
     # Il noindex è gestito da App\EventSubscriber\NoIndexSubscriber (tutte le pagine tranne la home), in ogni ambiente.
     disallow_search_engine_index: false
-    # Proxy davanti all'app (es. su fortrabbit): necessari per vedere l'IP reale dei client nei limiti per IP.
+    # Proxy davanti all'app (il reverse proxy di produzione): necessari per vedere l'IP reale dei client nei limiti per IP.
     trusted_proxies: '%env(default::TRUSTED_PROXIES)%'
     # Niente x-forwarded-host: esporrebbe ad attacchi sull'header Host se il proxy non lo imposta.
     trusted_headers: ['x-forwarded-for', 'x-forwarded-proto', 'x-forwarded-port']
