@@ -28,6 +28,13 @@ final class PizzeriaAccessTest extends WebTestCase
         self::assertSame('noindex, nofollow', $this->client->getResponse()->headers->get('X-Robots-Tag'));
     }
 
+    public function testSulTelefonoIlCampoUtenteNonCambiaLeMaiuscole(): void
+    {
+        $this->client->request('GET', '/gestione/login');
+
+        self::assertSelectorExists('input[name="_username"][autocapitalize="none"][autocorrect="off"][spellcheck="false"]');
+    }
+
     public function testCredenzialiErrateRifiutate(): void
     {
         $this->login('gestore', 'sbagliata');
