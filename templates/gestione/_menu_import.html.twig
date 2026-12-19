@@ -1,0 +1,46 @@
+{# Import del menu da CSV: sostituisce pizze e ingredienti della pizzeria. #}
+{% set pizzas = pizzeria.menuPizzas|length %}
+{% set ingredients = pizzeria.ingredients|length %}
+<section class="mb-4" id="importa-menu">
+    <h2 class="h5">Importa menu da CSV</h2>
+    {% for message in app.flashes('menu_imported') %}
+        <div class="alert alert-success" role="status">{{ message }}</div>
+    {% endfor %}
+    {% if importErrors|default([]) is not empty %}
+        <div class="alert alert-danger" role="alert">
+            <p class="mb-1">Il menu non è stato importato:</p>
+            <ul class="mb-0">
+                {% for error in importErrors %}<li>{{ error }}</li>{% endfor %}
+            </ul>
+        </div>
+    {% endif %}
+
+    <form method="post" action="{{ path('gestione_pizzeria_import', {id: pizzeria.id}) }}" enctype="multipart/form-data"
+          data-turbo="false" {{ stimulus_controller('confirm') }}>
+        <input type="hidden" name="_token" value="{{ csrf_token('import-menu-' ~ pizzeria.id) }}">
+        <p class="form-text mt-0">
+            Una riga per pizza con le colonne nome, prezzo (facoltativo) e ingredienti separati da «|»; la prima riga è l'intestazione.
+            Esempio: <code>Diavola;7,50;pomodoro|mozzarella|salame piccante</code>.
+            <strong>Sostituisce tutte le pizze e gli ingredienti di questa pizzeria.</strong>
+        </p>
+        <div class="row g-2 align-items-end">
+            <div class="col-12 col-sm">
+                <label for="import-menu-file" class="form-label">File CSV</label>
+                <input id="import-menu-file" type="file" name="menu" class="form-control" accept=".csv,.txt,.tsv,text/csv,text/plain" required>
+            </div>
+            <div class="col-12 col-sm-auto">
+                <label for="import-menu-separator" class="form-label">Separatore</label>
+                <select id="import-menu-separator" name="separatore" class="form-select">
+                    {% for key, label in {'punto-e-virgola': 'Punto e virgola (;)', 'virgola': 'Virgola (,)', 'tabulazione': 'Tabulazione'} %}
+                        <option value="{{ key }}" {{ key == separator|default('punto-e-virgola') ? 'selected' }}>{{ label }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-12 col-sm-auto">
+                <button type="submit" class="btn btn-primary w-100"
+                        {% if pizzas + ingredients > 0 %}data-action="confirm#ask"
+                        data-confirm-message-param="Sostituire il menu di {{ pizzeria.name }}? Verranno eliminati {{ pizzas }} {{ pizzas == 1 ? 'pizza' : 'pizze' }} e {{ ingredients }} {{ ingredients == 1 ? 'ingrediente' : 'ingredienti' }}."{% endif %}>Importa</button>
+            </div>
+        </div>
+    </form>
+</section>

@@ -121,6 +121,40 @@ final class PizzeriaCatalog
         $this->em->flush();
     }
 
+    /**
+     * Sostituisce pizze e ingredienti della pizzeria con quelli del file importato. Le serate restano
+     * collegate alla pizzeria e le pizze ordinate non cambiano.
+     *
+     * @return array{pizzas: int, ingredients: int}
+     */
+    public function replaceMenu(Pizzeria $pizzeria, MenuImport $import): array
+    {
+        $this->em->wrapInTransaction(function () use ($pizzeria, $import): void {
+            foreach ($pizzeria->getMenuPizzas()->toArray() as $pizza) {
+                $pizzeria->removeMenuPizza($pizza);
+                $this->em->remove($pizza);
+            }
+            foreach ($pizzeria->getIngredients()->toArray() as $ingredient) {
+                $pizzeria->removeIngredient($ingredient);
+                $this->em->remove($ingredient);
+            }
+            // Prima le cancellazioni: i nuovi nomi possono coincidere con quelli vecchi (indici unici).
+            $this->em->flush();
+
+            $ingredients = [];
+            foreach ($import->ingredients as $name) {
+                $ingredients[NameNormalizer::normalize($name)] = new Ingredient($pizzeria, $name);
+            }
+            foreach ($import->pizzas as $row) {
+                $pizza = new MenuPizza($pizzeria, $row->name, $row->priceCents);
+                $pizza->setIngredients(array_map(fn (string $name) => $ingredients[NameNormalizer::normalize($name)], $row->ingredientNames));
+            }
+            $this->em->persist($pizzeria);
+        });
+
+        return ['pizzas' => \count($import->pizzas), 'ingredients' => \count($import->ingredients)];
+    }
+
     private function validPizzeriaName(string $name, ?Pizzeria $current): string
     {
         $name = $this->validName($name, self::MAX_PIZZERIA_NAME_LENGTH, 'Il nome della pizzeria è obbligatorio.', 'Il nome della pizzeria può avere al massimo %d caratteri.');

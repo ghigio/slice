@@ -2,11 +2,14 @@
 
 namespace App\Tests\Integration;
 
+use App\Entity\Eater;
 use App\Entity\Evening;
 use App\Entity\Ingredient;
 use App\Entity\MenuPizza;
+use App\Entity\Pizza;
 use App\Entity\Pizzeria;
 use App\Pizzeria\Exception\CatalogRuleException;
+use App\Pizzeria\MenuCsvParser;
 use App\Pizzeria\PizzeriaCatalog;
 use App\Repository\PizzeriaRepository;
 use Doctrine\ORM\EntityManagerInterface;
@@ -165,5 +168,37 @@ final class PizzeriaCatalogTest extends KernelTestCase
         }
         self::assertSame('Calabrese', $foreignPizza->getName());
         self::assertCount(0, $gino->getMenuPizzas());
+    }
+
+    public function testReplaceMenuSostituisceTuttoSoloNellaPizzeria(): void
+    {
+        $gino = $this->catalog->addPizzeria('Da Gino');
+        $pineapple = $this->catalog->addIngredient($gino, 'Ananas');
+        $this->catalog->addMenuPizza($gino, 'Hawaii', '9', [$pineapple->getId()]);
+        $toto = $this->catalog->addPizzeria('Da Totò');
+        $this->catalog->addMenuPizza($toto, 'Hawaii', '9', [$this->catalog->addIngredient($toto, 'Ananas')->getId()]);
+        $evening = new Evening('Serata', new \DateTimeImmutable('2026-10-19'), 'Org');
+        $evening->setKnownPizzeria($gino);
+        new Pizza(new Eater($evening, 'Rossi'), 'Mario', 'Hawaii', 900);
+        $this->em->persist($evening);
+        $this->em->flush();
+
+        $csv = "nome;prezzo;ingredienti\nDiavola;7,50;pomodoro|mozzarella|salame\nMargherita;;Pomodoro|mozzarella\nananas;5;ananas\n";
+        self::assertSame(['pizzas' => 3, 'ingredients' => 4], $this->catalog->replaceMenu($gino, MenuCsvParser::parse($csv, ';')));
+        self::assertSame(['pizzas' => 3, 'ingredients' => 4], $this->catalog->replaceMenu($gino, MenuCsvParser::parse($csv, ';')), 'Reimport dello stesso file');
+
+        $this->em->clear();
+        $gino = $this->em->find(Pizzeria::class, $gino->getId());
+        self::assertSame(['ananas', 'Diavola', 'Margherita'], $gino->getMenuPizzas()->map(fn (MenuPizza $p) => $p->getName())->getValues());
+        self::assertSame(['ananas', 'mozzarella', 'pomodoro', 'salame'], $gino->getIngredients()->map(fn (Ingredient $i) => $i->getName())->getValues());
+        self::assertSame(750, $gino->getMenuPizzas()[1]->getPriceCents());
+        self::assertSame(['mozzarella', 'pomodoro', 'salame'], $gino->getMenuPizzas()[1]->getIngredients()->map(fn (Ingredient $i) => $i->getName())->getValues());
+        self::assertSame(4, (int) $this->em->getConnection()->fetchOne('SELECT COUNT(*) FROM ingredients WHERE pizzeria_id = ?', [$gino->getId()]));
+
+        $toto = $this->em->find(Pizzeria::class, $toto->getId());
+        self::assertSame(['Hawaii'], $toto->getMenuPizzas()->map(fn (MenuPizza $p) => $p->getName())->getValues());
+        $evening = $this->em->find(Evening::class, $evening->getId());
+        self::assertSame($gino, $evening->getKnownPizzeria());
+        self::assertSame('Hawaii', $evening->getEaters()->first()->getPizzas()->first()->getPizzaName());
     }
 }

@@ -7,4 +7,5 @@
     {{ include('gestione/_header.html.twig', {title: pizzeria.name}) }}
     <twig:IngredientManager pizzeria="{{ pizzeria }}" />
     <twig:MenuPizzaManager pizzeria="{{ pizzeria }}" />
+    {{ include('gestione/_menu_import.html.twig') }}
 {% endblock %}

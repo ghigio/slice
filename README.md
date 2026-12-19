@@ -48,6 +48,14 @@ I valori predefiniti sono in `.env`; le modifiche locali vanno in `.env.local` (
 
 Per l'area `/gestione` si genera l'hash della password con `lando console security:hash-password` e lo si copia in `ADMIN_PASSWORD_HASH`. Nei file `.env` va tra apici singoli (`ADMIN_PASSWORD_HASH='$2y$13$…'`) perché contiene `$`. Il login blocca dopo 5 tentativi falliti al minuto.
 
+Nella pagina di una pizzeria si può importare il menu da un file CSV, che sostituisce tutte le pizze e gli ingredienti della pizzeria. Prima riga di intestazione, poi una riga per pizza con nome, prezzo facoltativo e ingredienti separati da `|`; il separatore di colonna (`;`, `,` o tabulazione) si sceglie nel form:
+
+```csv
+nome;prezzo;ingredienti
+Diavola;7,50;pomodoro|mozzarella|salame piccante
+Marinara;;pomodoro|aglio|origano
+```
+
 `DATABASE_URL`, variante SQLite (predefinita):
 
 ```
