@@ -1,0 +1,35 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}{{ menu_pizza.name }} · {{ eater.name }} · Slice{% endblock %}
+
+{% block body %}
+    <a href="{{ back_url }}" class="d-inline-block mb-3">← Torna al menu</a>
+    <header class="mb-4">
+        <p class="text-body-secondary mb-1">{{ evening.name }} · {{ eater.name }}</p>
+        <div class="d-flex justify-content-between align-items-baseline gap-2">
+            <h1 class="h3 mb-1">{{ menu_pizza.name }}</h1>
+            <span class="fs-5 text-nowrap" data-menu-pizza-price>{{ menu_pizza.priceCents is null ? 'ND' : menu_pizza.priceCents|money }}</span>
+        </div>
+        <p class="mb-0" data-menu-pizza-ingredients>
+            {%- set ingredients = menu_pizza.ingredients|map(i => i.name)|sort((a, b) => a|lower <=> b|lower) -%}
+            {{ ingredients is empty ? 'Ingredienti non indicati.' : ingredients|join(', ') }}
+        </p>
+    </header>
+
+    {% if editable %}
+        {{ form_start(form, {attr: {class: 'card card-body'}}) }}
+            {{ form_errors(form) }}
+            {{ form_row(form.person) }}
+            <datalist id="menu-pizza-persons">
+                {% for name in persons %}<option value="{{ name }}"></option>{% endfor %}
+            </datalist>
+            {{ form_row(form.note) }}
+            {% if form.price is defined %}{{ form_row(form.price) }}{% endif %}
+            {{ form_row(form.submit) }}
+        {{ form_end(form) }}
+    {% else %}
+        <div class="alert alert-secondary" role="status">
+            {{ as_organizer ? 'Serata archiviata: sola lettura.' : "Ordini chiusi dall'organizzatore." }}
+        </div>
+    {% endif %}
+{% endblock %}

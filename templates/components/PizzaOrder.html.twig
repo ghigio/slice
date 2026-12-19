@@ -29,14 +29,6 @@
                        {% if asOrganizer %}{{ stimulus_target('pizza-price', 'name') }} data-action="input->pizza-price#suggest"{% endif %}>
                 {{ include('components/_similar_pizza.html.twig', {similar: this.similarTo(pizzaName), field: 'pizzaName'}) }}
             </div>
-            {% if pizzaName|trim is not empty %}
-            <div class="mb-2">
-                <label for="{{ list_id }}-note" class="form-label">Note, facoltative</label>
-                <input id="{{ list_id }}-note" type="text" class="form-control" maxlength="200" autocomplete="off"
-                       placeholder="senza basilico, ben cotta…" data-model="norender|note" value="{{ note }}"
-                       {% if focusNote %}{{ stimulus_controller('focus') }}{% endif %}>
-            </div>
-            {% endif %}
             {% if asOrganizer %}
             <div class="mb-3">
                 <label for="{{ list_id }}-price" class="form-label">Prezzo (€), facoltativo</label>

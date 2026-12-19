@@ -8,5 +8,8 @@
         <h1 class="h3 mb-1">{{ eater.name }}</h1>
         <p class="text-body-secondary mb-0">{{ evening.name }} · {{ evening.date|date }}</p>
     </header>
+    {% for message in app.flashes('pizza_added') %}
+        <div class="alert alert-success" role="status">{{ message }}</div>
+    {% endfor %}
     <twig:PizzaOrder eater="{{ eater }}" asOrganizer="{{ true }}" />
 {% endblock %}

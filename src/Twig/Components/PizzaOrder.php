@@ -18,7 +18,9 @@ use Symfony\UX\LiveComponent\Attribute\AsLiveComponent;
 use Symfony\UX\LiveComponent\Attribute\LiveAction;
 use Symfony\UX\LiveComponent\Attribute\LiveArg;
 use Symfony\UX\LiveComponent\Attribute\LiveProp;
+use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 use Symfony\UX\LiveComponent\DefaultActionTrait;
+use Symfony\UX\LiveComponent\Metadata\UrlMapping;
 
 /**
  * Pizze di un gruppo: inserimento, modifica ed eliminazione, elenco per persona con totali.
@@ -57,23 +59,22 @@ final class PizzaOrder
     #[LiveProp(writable: true)]
     public string $editPrice = '';
 
-    /** Nota per il pizzaiolo (es. «senza basilico»), facoltativa. */
-    #[LiveProp(writable: true)]
-    public string $note = '';
-
+    /** Nota per il pizzaiolo (es. «senza basilico»), in modifica; per le pizze del menu si inserisce nella loro pagina. */
     #[LiveProp(writable: true)]
     public string $editNote = '';
 
-    /** @var list<int> id degli ingredienti del filtro del menu («fagiolini»), solo della pizzeria della serata */
-    #[LiveProp]
+    /**
+     * Id degli ingredienti del filtro del menu («fagiolini»), anche nell'URL per ritrovarlo tornando dalla pagina della pizza.
+     * Dall'URL può arrivare un id di altre pizzerie: si legge solo con filterIds().
+     *
+     * @var list<int>
+     */
+    #[LiveProp(hydrateWith: 'hydrateFilter', dehydrateWith: 'dehydrateFilter', url: new UrlMapping(as: 'ingredienti'))]
     public array $ingredientFilter = [];
 
     /** Testo digitato nella ricerca degli ingredienti: filtra i suggerimenti lato browser. */
     #[LiveProp(writable: true)]
     public string $ingredientQuery = '';
-
-    /** Dopo «Scegli» il cursore va sulla nota. */
-    public bool $focusNote = false;
 
     public ?string $error = null;
     public ?string $notice = null;
@@ -84,6 +85,7 @@ final class PizzaOrder
     public function __construct(
         private readonly PizzaOrdering $ordering,
         private readonly PizzaRepository $pizzas,
+        private readonly UrlGeneratorInterface $urls,
     ) {
     }
 
@@ -91,9 +93,9 @@ final class PizzaOrder
     public function add(): void
     {
         $this->apply(function () {
-            $pizza = $this->ordering->addPizza($this->eater, $this->person, $this->pizzaName, $this->price, $this->asOrganizer, $this->note);
+            $pizza = $this->ordering->addPizza($this->eater, $this->person, $this->pizzaName, $this->price, $this->asOrganizer);
             $this->person = $pizza->getPerson();
-            $this->pizzaName = $this->price = $this->note = '';
+            $this->pizzaName = $this->price = '';
 
             return sprintf('%s aggiunta per %s.', $pizza->getPizzaName(), $pizza->getPerson());
         });
@@ -237,6 +239,7 @@ final class PizzaOrder
     public function addIngredientFilter(#[LiveArg] int $ingredientId): void
     {
         $this->ingredientQuery = '';
+        $this->ingredientFilter = $this->filterIds();
         foreach ($this->getMenuPizzeria()?->getIngredients() ?? [] as $ingredient) {
             if ($ingredient->getId() === $ingredientId && !\in_array($ingredientId, $this->ingredientFilter, true)) {
                 $this->ingredientFilter[] = $ingredientId;
@@ -247,7 +250,7 @@ final class PizzaOrder
     #[LiveAction]
     public function removeIngredientFilter(#[LiveArg] int $ingredientId): void
     {
-        $this->ingredientFilter = array_values(array_filter($this->ingredientFilter, fn (int $id) => $id !== $ingredientId));
+        $this->ingredientFilter = array_values(array_filter($this->filterIds(), fn (int $id) => $id !== $ingredientId));
     }
 
     #[LiveAction]
@@ -260,29 +263,17 @@ final class PizzaOrder
     /** @return list<Ingredient> ingredienti del filtro, in ordine alfabetico */
     public function getSelectedIngredients(): array
     {
-        return array_values(array_filter($this->ingredients(), fn (Ingredient $i) => \in_array($i->getId(), $this->ingredientFilter, true)));
+        $selected = $this->filterIds();
+
+        return array_values(array_filter($this->ingredients(), fn (Ingredient $i) => \in_array($i->getId(), $selected, true)));
     }
 
     /** @return list<Ingredient> ingredienti ancora da proporre nella ricerca, in ordine alfabetico */
     public function getIngredientOptions(): array
     {
-        return array_values(array_filter($this->ingredients(), fn (Ingredient $i) => !\in_array($i->getId(), $this->ingredientFilter, true)));
-    }
+        $selected = $this->filterIds();
 
-    /** Copia nel campo pizza il nome di una pizza del menu della pizzeria della serata. */
-    #[LiveAction]
-    public function chooseMenuPizza(#[LiveArg] int $menuPizzaId): void
-    {
-        foreach ($this->getMenuPizzeria()?->getMenuPizzas() ?? [] as $menuPizza) {
-            if ($menuPizza->getId() === $menuPizzaId) {
-                $this->pizzaName = $menuPizza->getName();
-                $this->focusNote = true;
-
-                return;
-            }
-        }
-
-        $this->error = 'Pizza non trovata nel menu.';
+        return array_values(array_filter($this->ingredients(), fn (Ingredient $i) => !\in_array($i->getId(), $selected, true)));
     }
 
     /** Pizzeria nota della serata, il cui menu si mostra al gruppo; null con «Altra pizzeria». */
@@ -298,7 +289,7 @@ final class PizzaOrder
      */
     public function getMenu(): array
     {
-        $selected = $this->ingredientFilter;
+        $selected = $this->filterIds();
         $pizzas = $this->getMenuPizzeria()?->getMenuPizzas()->toArray() ?? [];
         usort($pizzas, fn (MenuPizza $a, MenuPizza $b) => strcmp($a->getNormalizedName(), $b->getNormalizedName()));
 
@@ -331,6 +322,39 @@ final class PizzaOrder
         }
 
         return $prices;
+    }
+
+    /** @return list<int> solo gli id numerici, come interi */
+    public function hydrateFilter(mixed $value): array
+    {
+        $ids = \is_array($value) ? $value : [];
+
+        return array_values(array_map('intval', array_filter($ids, fn ($id) => \is_int($id) || (\is_string($id) && ctype_digit($id)))));
+    }
+
+    /** @return list<int> */
+    public function dehydrateFilter(array $ids): array
+    {
+        return array_values($ids);
+    }
+
+    /** @return list<int> id del filtro che sono ingredienti della pizzeria della serata, per i link e le verifiche */
+    public function filterIds(): array
+    {
+        $known = array_map(fn (Ingredient $i) => $i->getId(), $this->getMenuPizzeria()?->getIngredients()->toArray() ?? []);
+
+        return array_values(array_unique(array_intersect($this->ingredientFilter, $known)));
+    }
+
+    /** URL della pagina della pizza del menu, per il gruppo o per l'organizzatore, con il filtro attuale. */
+    public function menuPizzaUrl(MenuPizza $pizza): string
+    {
+        $filter = $this->filterIds();
+        $params = ['token' => $this->eater->getToken(), 'menuPizzaId' => $pizza->getId()] + ([] === $filter ? [] : ['ingredienti' => $filter]);
+
+        return $this->asOrganizer
+            ? $this->urls->generate('evening_eater_menu_pizza', $params + ['adminToken' => $this->eater->getEvening()->getAdminToken()])
+            : $this->urls->generate('eater_menu_pizza', $params);
     }
 
     /** @return list<Ingredient> ingredienti della pizzeria della serata, in ordine alfabetico */

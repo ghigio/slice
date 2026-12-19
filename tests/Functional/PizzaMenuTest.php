@@ -118,26 +118,46 @@ final class PizzaMenuTest extends WebTestCase
         self::assertCount(3, $crawler->filter('[data-menu-pizza]'));
     }
 
-    public function testSceltaDalMenuNotaEPrezzoDelMenu(): void
+    public function testScegliApreLaPaginaDellaPizzaColFiltro(): void
     {
         $component = $this->component();
         $crawler = $component->render()->crawler();
-        self::assertCount(0, $crawler->filter('#eater-'.$this->rossi->getId().'-note'), 'La nota compare dopo aver scelto la pizza');
+        self::assertCount(0, $crawler->filter('#eater-'.$this->rossi->getId().'-note'), 'La nota si inserisce nella pagina della pizza');
+        self::assertSame(
+            sprintf('/g/%s/menu/%d', $this->rossi->getToken(), $this->menu['Diavola']->getId()),
+            $crawler->filter('[data-menu-pizza]')->eq(0)->filter('a:contains("Scegli")')->attr('href'),
+        );
 
-        $crawler = $component->call('chooseMenuPizza', ['menuPizzaId' => $this->menu['Diavola']->getId()])->render()->crawler();
-        self::assertSame('Diavola', $crawler->filter('#eater-'.$this->rossi->getId().'-pizza')->attr('value'));
-        self::assertCount(1, $crawler->filter('#eater-'.$this->rossi->getId().'-note'));
-        self::assertCount(3, $crawler->filter('[data-menu-pizza]'), 'Il menu resta visibile');
+        $mozzarella = $this->ingredients['Mozzarella']->getId();
+        $crawler = $component->call('addIngredientFilter', ['ingredientId' => $mozzarella])->render()->crawler();
+        self::assertSame(
+            sprintf('/g/%s/menu/%d?ingredienti%%5B0%%5D=%d', $this->rossi->getToken(), $this->menu['Diavola']->getId(), $mozzarella),
+            $crawler->filter('[data-menu-pizza]')->eq(0)->filter('a:contains("Scegli")')->attr('href'),
+        );
+    }
 
-        $component->set('person', 'Anna')->set('note', 'ben cotta')->call('add');
-        $pizza = $this->em->getRepository(Pizza::class)->findOneBy(['eater' => $this->rossi]);
-        self::assertSame('Diavola', $pizza->getPizzaName());
-        self::assertSame('ben cotta', $pizza->getNote());
-        self::assertSame(800, $pizza->getPriceCents());
+    public function testLOrganizzatoreApreLaSuaPaginaDellaPizza(): void
+    {
+        $crawler = $this->createLiveComponent('PizzaOrder', ['eater' => $this->rossi, 'asOrganizer' => true])->render()->crawler();
 
-        $crawler = $component->render()->crawler();
-        self::assertSame('', (string) $crawler->filter('#eater-'.$this->rossi->getId().'-pizza')->attr('value'));
-        self::assertStringContainsString('ben cotta', $crawler->filter('[data-person-block]')->text());
+        self::assertSame(
+            sprintf('/s/%s/g/%s/menu/%d', $this->evening->getAdminToken(), $this->rossi->getToken(), $this->menu['Diavola']->getId()),
+            $crawler->filter('[data-menu-pizza]')->eq(0)->filter('a:contains("Scegli")')->attr('href'),
+        );
+    }
+
+    public function testFiltroLettoDallUrl(): void
+    {
+        $other = new Pizzeria('Da Totò');
+        $foreign = new Ingredient($other, 'Nduja');
+        $this->em->persist($other);
+        $this->em->flush();
+
+        $crawler = self::getClient()->request('GET', sprintf('/g/%s?ingredienti[]=%d&ingredienti[]=%d', $this->rossi->getToken(), $this->ingredients['Basilico']->getId(), $foreign->getId()));
+
+        self::assertResponseIsSuccessful();
+        self::assertSame(['Margherita'], $this->menuNames($crawler), 'Gli ingredienti di altre pizzerie si ignorano');
+        self::assertSame(['Basilico'], $crawler->filter('[data-ingredient-chip-name]')->each(fn (Crawler $n) => $n->text()));
     }
 
     public function testNomeLiberoAncoraPossibile(): void
@@ -147,19 +167,6 @@ final class PizzaMenuTest extends WebTestCase
         $pizza = $this->em->getRepository(Pizza::class)->findOneBy(['eater' => $this->rossi]);
         self::assertSame('Margherita baby', $pizza->getPizzaName());
         self::assertNull($pizza->getPriceCents());
-    }
-
-    public function testNonSiSceglieUnaPizzaDiUnAltraPizzeria(): void
-    {
-        $other = new Pizzeria('Da Totò');
-        $foreign = new MenuPizza($other, 'Calabrese', 900);
-        $this->em->persist($other);
-        $this->em->flush();
-
-        $crawler = $this->component()->call('chooseMenuPizza', ['menuPizzaId' => $foreign->getId()])->render()->crawler();
-
-        self::assertStringContainsString('Pizza non trovata nel menu.', $crawler->filter('.alert-danger')->text());
-        self::assertSame('', (string) $crawler->filter('#eater-'.$this->rossi->getId().'-pizza')->attr('value'));
     }
 
     public function testSuggerimentiConINomiDelMenu(): void

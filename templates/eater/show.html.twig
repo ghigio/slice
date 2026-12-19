@@ -25,5 +25,8 @@
             </div>
         </div>
     {% endif %}
+    {% for message in app.flashes('pizza_added') %}
+        <div class="alert alert-success" role="status">{{ message }}</div>
+    {% endfor %}
     <twig:PizzaOrder eater="{{ eater }}" />
 {% endblock %}

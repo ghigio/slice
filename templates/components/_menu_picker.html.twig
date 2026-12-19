@@ -50,8 +50,7 @@
                     </div>
                     <div class="small text-body-secondary">{{ this.ingredientList(menu_pizza) }}</div>
                 </div>
-                <button type="button" class="btn btn-primary" data-action="live#action"
-                        data-live-action-param="chooseMenuPizza" data-live-menu-pizza-id-param="{{ menu_pizza.id }}">Scegli</button>
+                <a class="btn btn-primary" href="{{ this.menuPizzaUrl(menu_pizza) }}" aria-label="Scegli {{ menu_pizza.name }}">Scegli</a>
             </li>
         {% endfor %}
     </ul>

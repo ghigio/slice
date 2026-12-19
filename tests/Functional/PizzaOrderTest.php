@@ -69,15 +69,17 @@ final class PizzaOrderTest extends WebTestCase
         self::assertStringContainsString('21,50 €', $crawler->filter('[data-eater-total]')->text());
     }
 
-    public function testNotaAncheFuoriMenuEModificabile(): void
+    public function testNotaAncheFuoriMenuDaModifica(): void
     {
         $component = $this->component();
-        $component->set('person', 'Anna')->set('pizzaName', 'Margherita')->set('note', 'senza basilico')->call('add');
+        $crawler = $component->set('person', 'Anna')->set('pizzaName', 'Margherita')->render()->crawler();
+        self::assertCount(0, $crawler->filter('#eater-'.$this->rossi->getId().'-note'), 'Nel form principale niente note');
+        $component->call('add');
         $pizza = $this->em->getRepository(Pizza::class)->findOneBy(['eater' => $this->rossi]);
-        self::assertSame('senza basilico', $pizza->getNote());
+        self::assertNull($pizza->getNote());
 
         $crawler = $component->call('startEdit', ['pizzaId' => $pizza->getId()])->render()->crawler();
-        self::assertSame('senza basilico', $crawler->filter('#edit-note-'.$pizza->getId())->attr('value'));
+        self::assertSame('', (string) $crawler->filter('#edit-note-'.$pizza->getId())->attr('value'));
         $crawler = $component->set('editNote', 'ben cotta')->call('save')->render()->crawler();
         self::assertStringContainsString('ben cotta', $this->personBlock($crawler, 'Anna')->filter('[data-pizza-note]')->text());
     }
