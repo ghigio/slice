@@ -131,4 +131,23 @@ final class OptionalPriceTest extends WebTestCase
         self::getClient()->request('GET', '/s/'.$this->evening->getAdminToken());
         self::assertSelectorExists('[data-live-name-value="MissingPrices"]');
     }
+    public function testPizzeConNotaSenzaPrezzoUnaPerUna(): void
+    {
+        new Pizza($this->rossi, 'Anna', 'Margherita', null);
+        $noted = new Pizza($this->bianchi, 'Gino', 'Margherita', null, 'con bufala');
+        $this->em->flush();
+
+        $component = $this->createLiveComponent('MissingPrices', ['evening' => $this->evening]);
+        $crawler = $component->render()->crawler();
+        self::assertStringContainsString('1 pizza', $crawler->filter('[data-missing-row]')->text());
+        self::assertStringContainsString('con bufala', $crawler->filter('[data-missing-noted-row]')->text());
+        self::assertStringContainsString('Famiglia Bianchi · Gino', $crawler->filter('[data-missing-noted-row]')->text());
+
+        $crawler = $component->set('prices', [MissingPrices::noteKey($noted->getId()) => '9'])->call('applyOne', ['pizzaId' => $noted->getId()])->render()->crawler();
+
+        self::assertCount(0, $crawler->filter('[data-missing-noted-row]'));
+        self::assertCount(1, $crawler->filter('[data-missing-row]'));
+        self::assertSame([null, 900], array_map(fn (Pizza $p) => $p->getPriceCents(), $this->em->getRepository(Pizza::class)->findBy([], ['id' => 'ASC'])));
+    }
+
 }

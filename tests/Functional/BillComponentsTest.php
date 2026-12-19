@@ -36,7 +36,7 @@ final class BillComponentsTest extends WebTestCase
         new Pizza($this->a, 'Anna', 'Margherita', 700);
         new Pizza($this->a, 'Luca', 'Diavola', 800);
         new Pizza($this->b, 'Marta', 'Bufala', 1200);
-        new Pizza($this->b, 'Marta', 'Marinara', 650);
+        new Pizza($this->b, 'Marta', 'Marinara', 650, 'senza aglio');
         $this->evening->setStatus(EveningStatus::OrdersClosed);
         $this->em->persist($this->evening);
         $this->em->flush();
@@ -185,6 +185,7 @@ final class BillComponentsTest extends WebTestCase
         self::assertStringContainsString('Sconto applicato: 10,45 %', $bill->text());
         self::assertStringContainsString('Satispay 333 1234567', $bill->text());
         self::assertStringContainsString('Da rimborsare', $bill->text());
+        self::assertSame('senza aglio', $bill->filter('[data-pizza-note]')->text(), 'La nota compare nel riepilogo del conto');
         self::assertStringNotContainsString('differenza', mb_strtolower($crawler->text()));
         self::assertStringNotContainsString('Famiglia A', $crawler->text());
         self::assertCount(0, $crawler->filter('input'));

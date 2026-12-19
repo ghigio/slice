@@ -35,14 +35,14 @@
                         <span class="text-body-secondary">{{ group.total }} {{ group.total == 1 ? 'pizza' : 'pizze' }}</span>
                     </div>
                     <ul class="list-unstyled mb-0">
-                        {% for line in group.lines %}<li>{{ line.quantity }} x {{ line.name }}</li>{% endfor %}
+                        {% for line in group.lines %}<li>{{ line.quantity }} x {{ line.name }}{% if line.note %} <span class="fst-italic" data-line-note>({{ line.note }})</span>{% endif %}</li>{% endfor %}
                     </ul>
                 </div>
             {% endfor %}
         {% else %}
             <ul class="list-unstyled fs-5 mb-2">
                 {% for line in list.lines %}
-                    <li data-pizza-line><strong>{{ line.quantity }} x</strong> {{ line.name }}</li>
+                    <li data-pizza-line><strong>{{ line.quantity }} x</strong> {{ line.name }}{% if line.note %} <span class="fst-italic" data-line-note>({{ line.note }})</span>{% endif %}</li>
                 {% endfor %}
             </ul>
             <div {{ stimulus_controller('clipboard', {success: 'Lista copiata'}) }}>

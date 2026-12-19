@@ -22,16 +22,21 @@
                 <input id="{{ list_id }}-person" type="text" class="form-control form-control-lg" maxlength="60" autocomplete="off"
                        list="{{ list_id }}-persons" data-model="norender|person" value="{{ person }}" required>
             </div>
-            <div class="{{ asOrganizer ? 'mb-2' : 'mb-3' }}">
+            <div class="mb-2">
                 <label for="{{ list_id }}-pizza" class="form-label">Pizza</label>
                 <input id="{{ list_id }}-pizza" type="text" class="form-control form-control-lg" maxlength="80" autocomplete="off"
                        list="{{ list_id }}-pizzas" data-model="debounce(400)|pizzaName" value="{{ pizzaName }}" required
                        {% if asOrganizer %}{{ stimulus_target('pizza-price', 'name') }} data-action="input->pizza-price#suggest"{% endif %}>
                 {{ include('components/_similar_pizza.html.twig', {similar: this.similarTo(pizzaName), field: 'pizzaName'}) }}
-                {% if this.menuPizzeria %}
-                    {{ include('components/_menu_picker.html.twig', {pizzeria: this.menuPizzeria, list_id: list_id}) }}
-                {% endif %}
             </div>
+            {% if pizzaName|trim is not empty %}
+            <div class="mb-2">
+                <label for="{{ list_id }}-note" class="form-label">Note, facoltative</label>
+                <input id="{{ list_id }}-note" type="text" class="form-control" maxlength="200" autocomplete="off"
+                       placeholder="senza basilico, ben cotta…" data-model="norender|note" value="{{ note }}"
+                       {% if focusNote %}{{ stimulus_controller('focus') }}{% endif %}>
+            </div>
+            {% endif %}
             {% if asOrganizer %}
             <div class="mb-3">
                 <label for="{{ list_id }}-price" class="form-label">Prezzo (€), facoltativo</label>
@@ -41,7 +46,10 @@
                 <div id="{{ list_id }}-price-help" class="form-text">Se non lo conosci lascialo vuoto e completalo dal riquadro «Pizze senza prezzo».</div>
             </div>
             {% endif %}
-            <button type="submit" class="btn btn-primary btn-lg w-100">Aggiungi pizza</button>
+            <button type="submit" class="btn btn-primary btn-lg w-100 mt-2">Aggiungi pizza</button>
+            {% if this.menuPizzeria %}
+                {{ include('components/_menu_picker.html.twig', {pizzeria: this.menuPizzeria, list_id: list_id}) }}
+            {% endif %}
         </form>
     {% endif %}
 
@@ -73,7 +81,10 @@
                     </span>
                     {% else %}
                     {% set count = group.pizzas|length %}
-                    <span class="text-body-secondary small">{{ count }} {{ count == 1 ? 'pizza' : 'pizze' }}</span>
+                    <span>
+                        <span class="text-body-secondary small">{{ count }} {{ count == 1 ? 'pizza' : 'pizze' }}</span>
+                        {% if group.missing == 0 %}<span class="fw-semibold ms-1" data-person-total>{{ group.totalCents|money }}</span>{% endif %}
+                    </span>
                     {% endif %}
                 </div>
                 <ul class="list-unstyled mb-0">
@@ -86,6 +97,8 @@
                                     <label class="form-label" for="edit-pizza-{{ pizza.id }}">Pizza</label>
                                     <input id="edit-pizza-{{ pizza.id }}" type="text" class="form-control mb-2" maxlength="80" list="{{ list_id }}-pizzas" data-model="debounce(400)|editPizzaName" value="{{ editPizzaName }}">
                                     {{ include('components/_similar_pizza.html.twig', {similar: this.similarTo(editPizzaName), field: 'editPizzaName'}) }}
+                                    <label class="form-label" for="edit-note-{{ pizza.id }}">Note, facoltative</label>
+                                    <input id="edit-note-{{ pizza.id }}" type="text" class="form-control mb-2" maxlength="200" data-model="norender|editNote" value="{{ editNote }}">
                                     {% if asOrganizer %}
                                     <label class="form-label" for="edit-price-{{ pizza.id }}">Prezzo (€), facoltativo</label>
                                     <input id="edit-price-{{ pizza.id }}" type="text" inputmode="decimal" class="form-control mb-2" data-model="norender|editPrice" value="{{ editPrice }}">
@@ -97,9 +110,14 @@
                                 </form>
                             {% else %}
                                 <div class="d-flex flex-wrap align-items-center gap-2">
-                                    <span class="flex-grow-1">{{ pizza.pizzaName }}</span>
+                                    <span class="flex-grow-1">
+                                        {{ pizza.pizzaName }}
+                                        {% if pizza.hasNote %}<span class="d-block small fst-italic text-body-secondary" data-pizza-note>{{ pizza.note }}</span>{% endif %}
+                                    </span>
                                     {% if asOrganizer %}
                                         {% if pizza.hasPrice %}<span>{{ pizza.priceCents|money }}</span>{% else %}<span class="text-body-secondary fst-italic">Prezzo da definire</span>{% endif %}
+                                    {% else %}
+                                        <span data-pizza-price>{{ pizza.hasPrice ? pizza.priceCents|money : 'ND' }}</span>
                                     {% endif %}
                                     {% if editable %}
                                         <button type="button" class="btn btn-outline-secondary" data-action="live#action"
@@ -116,6 +134,16 @@
             </div>
         {% endfor %}
     </div>
+
+    {% if not asOrganizer and groups is not empty %}
+    <div class="border-top pt-2" data-eater-total>
+        {% if this.missingPrices == 0 %}
+            <p class="d-flex justify-content-between fs-5 mb-0"><span>Totale del gruppo</span><strong>{{ this.totalCents|money }}</strong></p>
+        {% else %}
+            <p class="small text-body-secondary mb-0">Totale disponibile quando tutte le pizze hanno un prezzo.</p>
+        {% endif %}
+    </div>
+    {% endif %}
 
     {% if asOrganizer %}
     <div class="border-top pt-2" data-eater-total>

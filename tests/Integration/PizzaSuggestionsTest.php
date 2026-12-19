@@ -108,4 +108,28 @@ final class PizzaSuggestionsTest extends KernelTestCase
             ['name' => 'Margherita', 'normalizedName' => 'margherita', 'quantity' => 2],
         ], $repository->missingPricesForEvening($evening));
     }
+
+    public function testPizzeConNotaFuoriDaSuggerimentiDiPrezzoERiepilogoPerNome(): void
+    {
+        self::bootKernel();
+        $em = self::getContainer()->get(EntityManagerInterface::class);
+
+        $evening = new Evening('Serata', new \DateTimeImmutable('2026-10-19'), 'Org');
+        $rossi = new Eater($evening, 'Famiglia Rossi');
+        $em->persist($evening);
+        new Pizza($rossi, 'Anna', 'Margherita', 700);
+        $em->flush();
+        new Pizza($rossi, 'Luca', 'Margherita', 900, 'con bufala');
+        new Pizza($rossi, 'Sara', 'Calzone', 900, 'senza ricotta');
+        new Pizza($rossi, 'Gino', 'Margherita', null, 'ben cotta');
+        $em->flush();
+
+        $repository = self::getContainer()->get(PizzaRepository::class);
+        self::assertSame([
+            ['name' => 'Calzone', 'priceCents' => null],
+            ['name' => 'Margherita', 'priceCents' => 700],
+        ], $repository->suggestionsForEvening($evening));
+        self::assertSame([], $repository->missingPricesForEvening($evening));
+        self::assertSame(['ben cotta'], array_map(fn (Pizza $p) => $p->getNote(), $repository->missingNotedPizzasForEvening($evening)));
+    }
 }

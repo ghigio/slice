@@ -30,8 +30,8 @@ final class PizzaListTest extends TestCase
         ]);
 
         self::assertSame([
-            ['name' => 'Diavola', 'quantity' => 1],
-            ['name' => 'margherita', 'quantity' => 3],
+            ['name' => 'Diavola', 'quantity' => 1, 'note' => null],
+            ['name' => 'margherita', 'quantity' => 3, 'note' => null],
         ], $list->lines());
         self::assertSame(4, $list->total());
     }
@@ -82,8 +82,8 @@ final class PizzaListTest extends TestCase
         ]);
 
         self::assertSame([
-            ['eater' => 'Famiglia Bianchi', 'lines' => [['name' => 'Diavola', 'quantity' => 1], ['name' => 'Margherita', 'quantity' => 1]], 'total' => 2],
-            ['eater' => 'Famiglia Rossi', 'lines' => [['name' => 'Margherita', 'quantity' => 2]], 'total' => 2],
+            ['eater' => 'Famiglia Bianchi', 'lines' => [['name' => 'Diavola', 'quantity' => 1, 'note' => null], ['name' => 'Margherita', 'quantity' => 1, 'note' => null]], 'total' => 2],
+            ['eater' => 'Famiglia Rossi', 'lines' => [['name' => 'Margherita', 'quantity' => 2, 'note' => null]], 'total' => 2],
         ], $list->byEater());
     }
 
@@ -133,7 +133,46 @@ final class PizzaListTest extends TestCase
             new Pizza($this->bianchi, 'Marta', 'Margherita', null),
         ]);
 
-        self::assertSame([['name' => 'Margherita', 'quantity' => 3]], $list->lines());
+        self::assertSame([['name' => 'Margherita', 'quantity' => 3, 'note' => null]], $list->lines());
+        self::assertSame([], $list->priceConflicts());
+    }
+
+    public function testPizzeConNotaSuRigheSeparate(): void
+    {
+        $list = PizzaList::fromPizzas([
+            new Pizza($this->rossi, 'Anna', 'Margherita', 700),
+            new Pizza($this->rossi, 'Luca', 'margherita', 700, 'senza basilico'),
+            new Pizza($this->bianchi, 'Gino', 'Margherita', 700),
+            new Pizza($this->bianchi, 'Marta', 'Margherita', 700, 'ben cotta'),
+            new Pizza($this->bianchi, 'Marta', 'Diavola', 800, 'senza basilico'),
+        ]);
+
+        self::assertSame([
+            ['name' => 'Diavola', 'quantity' => 1, 'note' => 'senza basilico'],
+            ['name' => 'Margherita', 'quantity' => 2, 'note' => null],
+            ['name' => 'Margherita', 'quantity' => 1, 'note' => 'ben cotta'],
+            ['name' => 'Margherita', 'quantity' => 1, 'note' => 'senza basilico'],
+        ], $list->lines());
+        self::assertSame("1 x Diavola (senza basilico)\n2 x Margherita\n1 x Margherita (ben cotta)\n1 x Margherita (senza basilico)", $list->asText());
+        self::assertSame(5, $list->total());
+        self::assertSame([
+            ['name' => 'Diavola', 'quantity' => 1, 'note' => 'senza basilico'],
+            ['name' => 'Margherita', 'quantity' => 1, 'note' => null],
+            ['name' => 'Margherita', 'quantity' => 1, 'note' => 'ben cotta'],
+        ], $list->byEater()[0]['lines']);
+        self::assertSame([
+            ['name' => 'Diavola', 'normalizedName' => 'diavola', 'quantity' => 1],
+            ['name' => 'Margherita', 'normalizedName' => 'margherita', 'quantity' => 4],
+        ], $list->names(), 'Per l\'unione contano anche le pizze con nota');
+    }
+
+    public function testPizzeConNotaNonGeneranoConflittiDiPrezzo(): void
+    {
+        $list = PizzaList::fromPizzas([
+            new Pizza($this->rossi, 'Anna', 'Margherita', 700),
+            new Pizza($this->bianchi, 'Gino', 'Margherita', 900, 'con bufala'),
+        ]);
+
         self::assertSame([], $list->priceConflicts());
     }
 }

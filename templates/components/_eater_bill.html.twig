@@ -29,7 +29,10 @@
                 {% for pizza in eater.pizzas|filter(p => p.person == person.person) %}
                     {% set discounted = bill.discountedPriceCents(pizza) %}
                     <li class="d-flex gap-2 py-1">
-                        <span class="flex-grow-1">{{ pizza.pizzaName }}</span>
+                        <span class="flex-grow-1">
+                            {{ pizza.pizzaName }}
+                            {% if pizza.hasNote %}<span class="d-block small fst-italic text-body-secondary" data-pizza-note>{{ pizza.note }}</span>{% endif %}
+                        </span>
                         {% if discounted != pizza.priceCents %}
                             <del class="text-body-secondary" aria-label="Prezzo di listino">{{ pizza.priceCents|money }}</del>
                         {% endif %}

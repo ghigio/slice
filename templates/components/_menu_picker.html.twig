@@ -1,41 +1,58 @@
-{# Menu della pizzeria nota nella pagina del gruppo: nome e ingredienti, filtro per ingrediente, nessun prezzo. #}
-<button type="button" class="btn btn-outline-primary w-100 mt-2" data-action="live#action" data-live-action-param="toggleMenu"
-        aria-expanded="{{ showMenu ? 'true' : 'false' }}" aria-controls="{{ list_id }}-menu">
-    {{ showMenu ? 'Chiudi il menu' : 'Scegli dal menu di ' ~ pizzeria.name }}
-</button>
-{% if showMenu %}
-    <div id="{{ list_id }}-menu" class="border rounded p-2 mt-2" data-menu>
-        {% if pizzeria.ingredients is not empty %}
-            <fieldset class="mb-2">
-                <legend class="form-label fs-6 mb-1">Filtra per ingrediente</legend>
-                {% for ingredient in pizzeria.ingredients %}
-                    <div class="form-check form-check-inline">
-                        <input id="{{ list_id }}-filter-{{ ingredient.id }}" type="checkbox" class="form-check-input"
-                               value="{{ ingredient.id }}" data-model="ingredientFilter" {{ (ingredient.id ~ '') in ingredientFilter ? 'checked' }}>
-                        <label for="{{ list_id }}-filter-{{ ingredient.id }}" class="form-check-label">{{ ingredient.name }}</label>
-                    </div>
+{# Menu della pizzeria nota nella pagina del gruppo: nome, ingredienti e prezzo del menu («ND» se manca), filtro per ingredienti a «fagiolini». #}
+<div id="{{ list_id }}-menu" class="border rounded p-2 mt-3" data-menu>
+    <h3 class="h6">Menu di {{ pizzeria.name }}</h3>
+    {% if pizzeria.ingredients is not empty %}
+        {% set selected = this.selectedIngredients %}
+        <div class="mb-2 position-relative" {{ stimulus_controller('ingredient-filter') }}>
+            <label for="{{ list_id }}-ingredient-search" class="form-label mb-1">Filtra per ingrediente</label>
+            <input id="{{ list_id }}-ingredient-search" type="search" class="form-control" autocomplete="off"
+                   placeholder="Cerca un ingrediente" role="combobox" aria-autocomplete="list" aria-expanded="false"
+                   aria-controls="{{ list_id }}-ingredient-options"
+                   data-model="norender|ingredientQuery" value="{{ ingredientQuery }}"
+                   {{ stimulus_target('ingredient-filter', 'input') }}
+                   data-action="input->ingredient-filter#filter focus->ingredient-filter#open keydown->ingredient-filter#navigate blur->ingredient-filter#closeLater">
+            <div id="{{ list_id }}-ingredient-options" class="list-group position-absolute w-100 shadow-sm overflow-auto d-none" style="z-index: 10; max-height: 14rem"
+                 role="listbox" {{ stimulus_target('ingredient-filter', 'list') }}>
+                {% for ingredient in this.ingredientOptions %}
+                    <button type="button" class="list-group-item list-group-item-action" role="option" tabindex="-1"
+                            data-ingredient-option data-ingredient-filter-target="option" data-search="{{ ingredient.normalizedName }}"
+                            data-action="mousedown->ingredient-filter#keep live#action" data-live-action-param="addIngredientFilter"
+                            data-live-ingredient-id-param="{{ ingredient.id }}">{{ ingredient.name }}</button>
                 {% endfor %}
-                {% if ingredientFilter is not empty %}
+                <div class="list-group-item text-body-secondary d-none" {{ stimulus_target('ingredient-filter', 'empty') }}>Nessun ingrediente trovato.</div>
+            </div>
+            {% if selected is not empty %}
+                <div class="d-flex flex-wrap align-items-center gap-1 mt-2">
+                    {% for ingredient in selected %}
+                        <span class="badge rounded-pill text-bg-primary d-inline-flex align-items-center gap-1 fs-6 fw-normal" data-ingredient-chip>
+                            <span data-ingredient-chip-name>{{ ingredient.name }}</span>
+                            <button type="button" class="btn-close btn-close-white" style="font-size: .6rem" aria-label="Togli {{ ingredient.name }}"
+                                    data-action="live#action" data-live-action-param="removeIngredientFilter" data-live-ingredient-id-param="{{ ingredient.id }}"></button>
+                        </span>
+                    {% endfor %}
                     <button type="button" class="btn btn-link btn-sm" data-action="live#action" data-live-action-param="clearFilter">Azzera filtro</button>
-                {% endif %}
-            </fieldset>
-        {% endif %}
+                </div>
+            {% endif %}
+        </div>
+    {% endif %}
 
-        {% set menu = this.menu %}
-        {% if menu is empty %}
-            <p class="text-body-secondary mb-0">{{ pizzeria.menuPizzas is empty ? 'Il menu è vuoto: scrivi il nome della pizza.' : 'Nessuna pizza con questi ingredienti.' }}</p>
-        {% endif %}
-        <ul class="list-unstyled mb-0">
-            {% for menu_pizza in menu %}
-                <li class="d-flex align-items-center gap-2 border-top py-2" data-menu-pizza>
-                    <div class="flex-grow-1">
-                        <div class="fw-semibold" data-menu-pizza-name>{{ menu_pizza.name }}</div>
-                        <div class="small text-body-secondary">{{ this.ingredientList(menu_pizza) }}</div>
+    {% set menu = this.menu %}
+    {% if menu is empty %}
+        <p class="text-body-secondary mb-0">{{ pizzeria.menuPizzas is empty ? 'Il menu è vuoto: scrivi il nome della pizza.' : 'Nessuna pizza con questi ingredienti.' }}</p>
+    {% endif %}
+    <ul class="list-unstyled mb-0">
+        {% for menu_pizza in menu %}
+            <li class="d-flex align-items-center gap-2 border-top py-2" data-menu-pizza>
+                <div class="flex-grow-1">
+                    <div class="d-flex justify-content-between gap-2">
+                        <span class="fw-semibold" data-menu-pizza-name>{{ menu_pizza.name }}</span>
+                        <span class="text-nowrap" data-menu-pizza-price>{{ menu_pizza.priceCents is null ? 'ND' : menu_pizza.priceCents|money }}</span>
                     </div>
-                    <button type="button" class="btn btn-primary" data-action="live#action"
-                            data-live-action-param="chooseMenuPizza" data-live-menu-pizza-id-param="{{ menu_pizza.id }}">Scegli</button>
-                </li>
-            {% endfor %}
-        </ul>
-    </div>
-{% endif %}
+                    <div class="small text-body-secondary">{{ this.ingredientList(menu_pizza) }}</div>
+                </div>
+                <button type="button" class="btn btn-primary" data-action="live#action"
+                        data-live-action-param="chooseMenuPizza" data-live-menu-pizza-id-param="{{ menu_pizza.id }}">Scegli</button>
+            </li>
+        {% endfor %}
+    </ul>
+</div>

@@ -3,6 +3,7 @@
 namespace App\Twig\Components;
 
 use App\Entity\Evening;
+use App\Entity\Pizza;
 use App\Evening\Exception\EveningRuleException;
 use App\Evening\PizzaOrdering;
 use App\Repository\PizzaRepository;
@@ -16,7 +17,8 @@ use Symfony\UX\LiveComponent\ComponentToolsTrait;
 use Symfony\UX\LiveComponent\DefaultActionTrait;
 
 /**
- * Pizze senza prezzo (pagina admin): l'organizzatore inserisce il prezzo una volta per nome di pizza.
+ * Pizze senza prezzo (pagina admin): l'organizzatore inserisce il prezzo una volta per nome di pizza;
+ * le pizze con nota, che hanno un prezzo a sé, una per una.
  * Finché ne restano, il conto non si può inserire.
  */
 #[AsLiveComponent]
@@ -55,6 +57,20 @@ final class MissingPrices
         }
     }
 
+    #[LiveAction]
+    public function applyOne(#[LiveArg] int $pizzaId): void
+    {
+        $key = self::noteKey($pizzaId);
+        try {
+            $this->ordering->setPizzaPrice($this->evening, $pizzaId, $this->prices[$key] ?? '');
+            unset($this->prices[$key]);
+            $this->notice = 'Prezzo applicato a 1 pizza.';
+            $this->emit('pricesUpdated');
+        } catch (EveningRuleException $e) {
+            $this->error = $e->getMessage();
+        }
+    }
+
     /** Pizze unite dall'organizzatore: i nomi senza prezzo cambiano subito. */
     #[LiveListener('pizzasMerged')]
     public function refresh(): void
@@ -73,6 +89,10 @@ final class MissingPrices
             $key = self::key($row['normalizedName']);
             $prices[$key] = $this->prices[$key] ?? '';
         }
+        foreach ($this->getMissingNoted() as $pizza) {
+            $key = self::noteKey((int) $pizza->getId());
+            $prices[$key] = $this->prices[$key] ?? '';
+        }
         $this->prices = $prices;
     }
 
@@ -80,6 +100,17 @@ final class MissingPrices
     public function getMissing(): array
     {
         return $this->pizzas->missingPricesForEvening($this->evening);
+    }
+
+    /** @return list<Pizza> */
+    public function getMissingNoted(): array
+    {
+        return $this->pizzas->missingNotedPizzasForEvening($this->evening);
+    }
+
+    public static function noteKey(int $pizzaId): string
+    {
+        return 'n'.$pizzaId;
     }
 
     /** Chiave sicura per il modello (il nome normalizzato può contenere spazi e punti). */

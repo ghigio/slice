@@ -359,4 +359,80 @@ final class PizzaOrderingTest extends KernelTestCase
         self::assertSame(300, $margherita->getPriceCents());
         self::assertSame(300, $baby->getPriceCents());
     }
+
+    public function testNotaFacoltativaPulitaEConLimite(): void
+    {
+        $pizza = $this->ordering->addPizza($this->rossi, 'Anna', 'Margherita', '', false, '  senza   basilico ');
+        self::assertSame('senza basilico', $pizza->getNote());
+        self::assertNull($this->ordering->addPizza($this->rossi, 'Anna', 'Margherita', '', false, '   ')->getNote());
+
+        $this->ordering->updatePizza($this->rossi, $pizza->getId(), 'Anna', 'Margherita', '', false, 'ben cotta');
+        self::assertSame('ben cotta', $pizza->getNote());
+        $this->ordering->updatePizza($this->rossi, $pizza->getId(), 'Anna', 'Margherita', '', false, '');
+        self::assertNull($pizza->getNote());
+
+        $this->expectExceptionObject(new EveningRuleException('La nota può avere al massimo 200 caratteri.'));
+        $this->ordering->addPizza($this->rossi, 'Anna', 'Margherita', '', false, str_repeat('n', 201));
+    }
+
+    public function testPrezzoDellaPizzaConNotaASe(): void
+    {
+        $pizzeria = new Pizzeria('Da Gino');
+        new MenuPizza($pizzeria, 'Margherita', 700);
+        $this->em->persist($pizzeria);
+        $this->evening->setKnownPizzeria($pizzeria);
+        $this->em->flush();
+        $this->ordering->addPizza($this->rossi, 'Luca', 'Margherita', '6,50', true);
+
+        $noted = $this->ordering->addPizza($this->rossi, 'Anna', 'Margherita', '', false, 'con bufala');
+        self::assertSame(700, $noted->getPriceCents(), 'Con la nota vale il prezzo del menu');
+        $this->ordering->updatePizza($this->rossi, $noted->getId(), 'Anna', 'Margherita', '9', true, 'con bufala');
+        self::assertSame(900, $noted->getPriceCents());
+
+        self::assertSame(650, $this->ordering->addPizza($this->rossi, 'Gino', 'Margherita', '', false)->getPriceCents(), 'Il prezzo della pizza con nota non diventa l\'ultimo prezzo noto');
+
+        $this->ordering->updatePizza($this->rossi, $noted->getId(), 'Anna Maria', 'Margherita', '', false, 'con bufala');
+        self::assertSame(900, $noted->getPriceCents(), 'Cambiando solo la persona il prezzo resta');
+        $this->ordering->updatePizza($this->rossi, $noted->getId(), 'Anna Maria', 'Margherita', '', false, 'senza basilico');
+        self::assertSame(700, $noted->getPriceCents(), 'Cambiando la nota torna il prezzo di default');
+        $this->ordering->updatePizza($this->rossi, $noted->getId(), 'Anna Maria', 'Margherita', '', false, '');
+        self::assertSame(650, $noted->getPriceCents(), 'Senza nota vale l\'ultimo prezzo della serata');
+    }
+
+    public function testPizzaConNotaFuoriMenuPrendeLUltimoPrezzoSenzaNota(): void
+    {
+        $this->ordering->addPizza($this->rossi, 'Luca', 'Diavola', '8', true);
+
+        self::assertSame(800, $this->ordering->addPizza($this->rossi, 'Anna', 'Diavola', '', false, 'piccante')->getPriceCents());
+    }
+
+    public function testPrezziMancantiDellePizzeConNotaUnaPerUna(): void
+    {
+        $plain = $this->ordering->addPizza($this->rossi, 'Anna', 'Margherita', '', false);
+        $noted = $this->ordering->addPizza($this->rossi, 'Luca', 'Margherita', '', false, 'con bufala');
+        $otherNoted = $this->ordering->addPizza($this->rossi, 'Gino', 'Margherita', '', false, 'ben cotta');
+
+        self::assertSame(1, $this->ordering->setMissingPrices($this->evening, 'margherita', '7'));
+        self::assertSame(700, $plain->getPriceCents());
+        self::assertNull($noted->getPriceCents());
+
+        $this->ordering->setPizzaPrice($this->evening, $noted->getId(), '9');
+        self::assertSame(900, $noted->getPriceCents());
+        self::assertNull($otherNoted->getPriceCents());
+
+        $this->expectExceptionObject(new EveningRuleException('Pizza non trovata.'));
+        $this->ordering->setPizzaPrice(new Evening('Altra', new \DateTimeImmutable('2026-10-19'), 'Org'), $otherNoted->getId(), '9');
+    }
+
+    public function testUnioneConPizzeConNota(): void
+    {
+        $this->ordering->addPizza($this->rossi, 'Anna', 'Salamino', '7', true);
+        $this->ordering->addPizza($this->rossi, 'Anna', 'Salamino', '9', true, 'doppio salame');
+        $noted = $this->ordering->addPizza($this->rossi, 'Luca', 'Salamino piccante', '8,50', true, 'ben cotta');
+        $plain = $this->ordering->addPizza($this->rossi, 'Gino', 'Salamino piccante', '8', true);
+
+        self::assertSame(2, $this->ordering->mergePizzas($this->evening, 'salamino piccante', 'salamino'));
+        self::assertSame(['Salamino', 'ben cotta', 850], [$noted->getPizzaName(), $noted->getNote(), $noted->getPriceCents()]);
+        self::assertSame(700, $plain->getPriceCents(), 'Prezzo della destinazione preso dalle pizze senza nota');
+    }
 }

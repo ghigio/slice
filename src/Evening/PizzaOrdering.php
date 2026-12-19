@@ -21,45 +21,52 @@ use Doctrine\ORM\EntityManagerInterface;
  * Il prezzo è facoltativo finché non si inserisce il conto e lo inserisce solo l'organizzatore: le pizze dei gruppi
  * prendono l'ultimo prezzo noto per quel nome nella serata, i prezzi mancanti li completa l'organizzatore.
  * Il gruppo può modificare solo con ordini aperti; l'organizzatore in ogni stato tranne «Archiviata».
+ * Una pizza con nota ha un prezzo a sé: parte dal prezzo del menu (o dall'ultimo della stessa pizza senza nota),
+ * lo cambia solo l'organizzatore e non diventa l'ultimo prezzo noto per le altre.
  */
 final class PizzaOrdering
 {
     public const int MAX_PIZZAS_PER_EVENING = 300;
     private const int MAX_PERSON_LENGTH = 60;
     private const int MAX_PIZZA_NAME_LENGTH = 80;
+    private const int MAX_NOTE_LENGTH = 200;
 
     public function __construct(private readonly EntityManagerInterface $em)
     {
     }
 
-    public function addPizza(Eater $eater, string $person, string $pizzaName, string $price, bool $asOrganizer): Pizza
+    public function addPizza(Eater $eater, string $person, string $pizzaName, string $price, bool $asOrganizer, string $note = ''): Pizza
     {
         $evening = $eater->getEvening();
         $this->assertCanEdit($evening, $asOrganizer);
         [$person, $pizzaName, $priceCents] = $this->validate($evening, $person, $pizzaName, $asOrganizer ? $price : null);
-        $priceCents ??= $asOrganizer ? null : $this->knownPriceFor($evening, NameNormalizer::normalize($pizzaName));
+        $note = $this->validNote($note);
+        $priceCents ??= $asOrganizer ? null : $this->knownPriceFor($evening, NameNormalizer::normalize($pizzaName), null !== $note);
         if ($this->countPizzas($evening) >= self::MAX_PIZZAS_PER_EVENING) {
             throw new EveningRuleException(sprintf('La serata ha raggiunto il limite di %d pizze.', self::MAX_PIZZAS_PER_EVENING));
         }
         $this->assertBillStillComputable($evening, fn (array $prices) => $prices + ['new' => $priceCents], ['new' => [$pizzaName, $person, $eater->getName()]]);
 
-        $pizza = new Pizza($eater, $person, $pizzaName, $priceCents);
+        $pizza = new Pizza($eater, $person, $pizzaName, $priceCents, $note);
         $this->em->persist($pizza);
         $this->em->flush();
 
         return $pizza;
     }
 
-    public function updatePizza(Eater $eater, int $pizzaId, string $person, string $pizzaName, string $price, bool $asOrganizer): void
+    /** @param ?string $note null lascia la nota com'è */
+    public function updatePizza(Eater $eater, int $pizzaId, string $person, string $pizzaName, string $price, bool $asOrganizer, ?string $note = null): void
     {
         $this->assertCanEdit($eater->getEvening(), $asOrganizer);
         $pizza = $this->pizza($eater, $pizzaId);
         [$person, $pizzaName, $priceCents] = $this->validate($eater->getEvening(), $person, $pizzaName, $asOrganizer ? $price : null);
+        $note = null === $note ? $pizza->getNote() : $this->validNote($note);
         if (!$asOrganizer) {
+            // Cambiando pizza o nota il prezzo torna quello di default; cambiando solo la persona resta.
             $normalizedName = NameNormalizer::normalize($pizzaName);
-            $priceCents = $normalizedName === $pizza->getNormalizedName()
+            $priceCents = $normalizedName === $pizza->getNormalizedName() && $note === $pizza->getNote()
                 ? $pizza->getPriceCents()
-                : $this->knownPriceFor($eater->getEvening(), $normalizedName);
+                : $this->knownPriceFor($eater->getEvening(), $normalizedName, null !== $note);
         }
         $key = spl_object_id($pizza);
         $this->assertBillStillComputable($eater->getEvening(), fn (array $prices) => array_replace($prices, [$key => $priceCents]), [$key => [$pizzaName, $person, $eater->getName()]]);
@@ -67,6 +74,7 @@ final class PizzaOrdering
         $pizza->setPerson($person);
         $pizza->setPizzaName($pizzaName);
         $pizza->setPriceCents($priceCents);
+        $pizza->setNote($note);
         $this->em->flush();
     }
 
@@ -83,26 +91,19 @@ final class PizzaOrdering
     }
 
     /**
-     * L'organizzatore completa i prezzi mancanti: il prezzo vale per tutte le pizze senza prezzo con quel nome.
+     * L'organizzatore completa i prezzi mancanti: il prezzo vale per tutte le pizze senza prezzo e senza nota con quel nome.
      *
      * @return int numero di pizze aggiornate
      */
     public function setMissingPrices(Evening $evening, string $normalizedName, string $price): int
     {
         $this->assertCanEdit($evening, true);
-        if ('' === trim($price)) {
-            throw new EveningRuleException('Inserisci il prezzo.');
-        }
-        try {
-            $priceCents = PriceParser::parseCents($price);
-        } catch (InvalidPriceException $e) {
-            throw new EveningRuleException($e->getMessage(), 0, $e);
-        }
+        $priceCents = $this->requiredPrice($price);
 
         $updated = 0;
         foreach ($evening->getEaters() as $eater) {
             foreach ($eater->getPizzas() as $pizza) {
-                if (!$pizza->hasPrice() && $pizza->getNormalizedName() === $normalizedName) {
+                if (!$pizza->hasPrice() && !$pizza->hasNote() && $pizza->getNormalizedName() === $normalizedName) {
                     $pizza->setPriceCents($priceCents);
                     ++$updated;
                 }
@@ -113,9 +114,29 @@ final class PizzaOrdering
         return $updated;
     }
 
+    /** L'organizzatore completa il prezzo di una singola pizza (le pizze con nota hanno un prezzo a sé). */
+    public function setPizzaPrice(Evening $evening, int $pizzaId, string $price): void
+    {
+        $this->assertCanEdit($evening, true);
+        $priceCents = $this->requiredPrice($price);
+        foreach ($evening->getEaters() as $eater) {
+            foreach ($eater->getPizzas() as $pizza) {
+                if ($pizza->getId() === $pizzaId) {
+                    $pizza->setPriceCents($priceCents);
+                    $this->em->flush();
+
+                    return;
+                }
+            }
+        }
+
+        throw new EveningRuleException('Pizza non trovata.');
+    }
+
     /**
      * L'organizzatore unisce due pizze (es. «Salamino piccante» in «Salamino»): le pizze unite prendono il nome mostrato
      * della destinazione e il suo ultimo prezzo noto; se la destinazione non ha prezzo mantengono il loro.
+     * Le pizze con nota conservano nota e prezzo e non contano per il prezzo della destinazione.
      *
      * @return int numero di pizze unite
      */
@@ -134,21 +155,24 @@ final class PizzaOrdering
                 $from[] = $pizza;
             } elseif ($pizza->getNormalizedName() === $intoNormalizedName) {
                 $intoForms[] = $pizza->getPizzaName();
-                $intoPrice = $pizza->getPriceCents() ?? $intoPrice;
+                $intoPrice = $pizza->hasNote() ? $intoPrice : $pizza->getPriceCents() ?? $intoPrice;
             }
         }
         if ([] === $from || [] === $intoForms) {
             throw new EveningRuleException('Pizza non trovata.');
         }
 
+        $repriced = array_values(array_filter($from, fn (Pizza $p) => !$p->hasNote()));
         if (null !== $intoPrice) {
-            $changed = array_fill_keys(array_map(spl_object_id(...), $from), $intoPrice);
+            $changed = array_fill_keys(array_map(spl_object_id(...), $repriced), $intoPrice);
             $this->assertBillStillComputable($evening, fn (array $prices) => array_replace($prices, $changed), []);
         }
 
         $intoName = PreferredForm::pick($intoForms);
         foreach ($from as $pizza) {
             $pizza->setPizzaName($intoName);
+        }
+        foreach ($repriced as $pizza) {
             $pizza->setPriceCents($intoPrice ?? $pizza->getPriceCents());
         }
         $this->em->flush();
@@ -221,28 +245,49 @@ final class PizzaOrdering
     }
 
     /**
-     * Ultimo prezzo inserito per quel nome nella serata (l'organizzatore può averlo corretto); altrimenti il prezzo
-     * del menu della pizzeria nota; null se non c'è nessuno dei due.
+     * Prezzo di default di una pizza del gruppo. Senza nota: ultimo prezzo inserito per quel nome nella serata
+     * (l'organizzatore può averlo corretto), altrimenti quello del menu. Con nota: prima il menu, poi l'ultimo prezzo
+     * della serata. In entrambi i casi contano solo le pizze senza nota; null se non c'è nessun prezzo.
      */
-    private function knownPriceFor(Evening $evening, string $normalizedName): ?int
+    private function knownPriceFor(Evening $evening, string $normalizedName, bool $withNote): ?int
     {
-        $known = null;
+        $eveningPrice = null;
         foreach ($this->em->getRepository(Pizza::class)->findForEvening($evening) as $pizza) {
-            if ($pizza->hasPrice() && $pizza->getNormalizedName() === $normalizedName) {
-                $known = $pizza->getPriceCents();
+            if ($pizza->hasPrice() && !$pizza->hasNote() && $pizza->getNormalizedName() === $normalizedName) {
+                $eveningPrice = $pizza->getPriceCents();
             }
         }
-        if (null !== $known) {
-            return $known;
-        }
 
+        $menu = null;
         foreach ($evening->getKnownPizzeria()?->getMenuPizzas() ?? [] as $menuPizza) {
             if ($menuPizza->getNormalizedName() === $normalizedName) {
-                return $menuPizza->getPriceCents();
+                $menu = $menuPizza->getPriceCents();
             }
         }
 
-        return null;
+        return $withNote ? $menu ?? $eveningPrice : $eveningPrice ?? $menu;
+    }
+
+    private function validNote(string $note): ?string
+    {
+        $note = NameNormalizer::clean($note);
+        if (mb_strlen($note) > self::MAX_NOTE_LENGTH) {
+            throw new EveningRuleException(sprintf('La nota può avere al massimo %d caratteri.', self::MAX_NOTE_LENGTH));
+        }
+
+        return '' === $note ? null : $note;
+    }
+
+    private function requiredPrice(string $price): int
+    {
+        if ('' === trim($price)) {
+            throw new EveningRuleException('Inserisci il prezzo.');
+        }
+        try {
+            return PriceParser::parseCents($price);
+        } catch (InvalidPriceException $e) {
+            throw new EveningRuleException($e->getMessage(), 0, $e);
+        }
     }
 
     /**

@@ -81,6 +81,18 @@ final class PizzaListComponentTest extends WebTestCase
         self::assertSelectorExists('[data-live-name-value="PizzaList"]');
     }
 
+    public function testPizzeConNotaSuRigheSeparate(): void
+    {
+        $em = self::getContainer()->get(EntityManagerInterface::class);
+        new Pizza($this->evening->getEaters()->first(), 'Anna', 'Diavola', 800, 'ben cotta');
+        $em->flush();
+
+        $crawler = $this->component()->render()->crawler();
+
+        self::assertSame(['1 x Diavola', '1 x Diavola (ben cotta)', '3 x margherita'], $crawler->filter('[data-pizza-line]')->each(fn (Crawler $l) => preg_replace('/\s+/', ' ', trim($l->text()))));
+        self::assertSame("1 x Diavola\n1 x Diavola (ben cotta)\n3 x margherita", $crawler->filter('textarea[readonly]')->text(null, false));
+    }
+
     private function component(): TestLiveComponent
     {
         return $this->createLiveComponent('PizzaList', ['evening' => $this->evening]);

@@ -57,13 +57,23 @@ final class PizzaOrder
     #[LiveProp(writable: true)]
     public string $editPrice = '';
 
-    /** Riquadro «Scegli dal menu» aperto (solo con una pizzeria nota). */
+    /** Nota per il pizzaiolo (es. «senza basilico»), facoltativa. */
     #[LiveProp(writable: true)]
-    public bool $showMenu = false;
+    public string $note = '';
 
-    /** @var list<string> id degli ingredienti del filtro del menu */
     #[LiveProp(writable: true)]
+    public string $editNote = '';
+
+    /** @var list<int> id degli ingredienti del filtro del menu («fagiolini»), solo della pizzeria della serata */
+    #[LiveProp]
     public array $ingredientFilter = [];
+
+    /** Testo digitato nella ricerca degli ingredienti: filtra i suggerimenti lato browser. */
+    #[LiveProp(writable: true)]
+    public string $ingredientQuery = '';
+
+    /** Dopo «Scegli» il cursore va sulla nota. */
+    public bool $focusNote = false;
 
     public ?string $error = null;
     public ?string $notice = null;
@@ -81,10 +91,9 @@ final class PizzaOrder
     public function add(): void
     {
         $this->apply(function () {
-            $pizza = $this->ordering->addPizza($this->eater, $this->person, $this->pizzaName, $this->price, $this->asOrganizer);
+            $pizza = $this->ordering->addPizza($this->eater, $this->person, $this->pizzaName, $this->price, $this->asOrganizer, $this->note);
             $this->person = $pizza->getPerson();
-            $this->pizzaName = '';
-            $this->price = '';
+            $this->pizzaName = $this->price = $this->note = '';
 
             return sprintf('%s aggiunta per %s.', $pizza->getPizzaName(), $pizza->getPerson());
         });
@@ -99,6 +108,7 @@ final class PizzaOrder
                 $this->editPerson = $pizza->getPerson();
                 $this->editPizzaName = $pizza->getPizzaName();
                 $this->editPrice = $pizza->hasPrice() ? MoneyFormatter::formatInput($pizza->getPriceCents()) : '';
+                $this->editNote = (string) $pizza->getNote();
             }
         }
     }
@@ -107,7 +117,7 @@ final class PizzaOrder
     public function cancelEdit(): void
     {
         $this->editingId = null;
-        $this->editPerson = $this->editPizzaName = $this->editPrice = '';
+        $this->editPerson = $this->editPizzaName = $this->editPrice = $this->editNote = '';
     }
 
     #[LiveAction]
@@ -117,7 +127,7 @@ final class PizzaOrder
             return;
         }
         $this->apply(function () {
-            $this->ordering->updatePizza($this->eater, $this->editingId, $this->editPerson, $this->editPizzaName, $this->editPrice, $this->asOrganizer);
+            $this->ordering->updatePizza($this->eater, $this->editingId, $this->editPerson, $this->editPizzaName, $this->editPrice, $this->asOrganizer, $this->editNote);
             $this->cancelEdit();
 
             return 'Pizza modificata.';
@@ -164,6 +174,7 @@ final class PizzaOrder
 
     /**
      * Persona => pizze, totale dei prezzi noti e numero di pizze senza prezzo, in ordine alfabetico.
+     * Il gruppo vede un totale solo se nessuna pizza è senza prezzo.
      *
      * @return array<string, array{pizzas: list<Pizza>, totalCents: int, missing: int}>
      */
@@ -221,17 +232,41 @@ final class PizzaOrder
         return $this->suggestions = $suggestions;
     }
 
-    /** Apre e chiude il riquadro «Scegli dal menu». */
+    /** Aggiunge un ingrediente al filtro; quelli di altre pizzerie sono ignorati. */
     #[LiveAction]
-    public function toggleMenu(): void
+    public function addIngredientFilter(#[LiveArg] int $ingredientId): void
     {
-        $this->showMenu = !$this->showMenu;
+        $this->ingredientQuery = '';
+        foreach ($this->getMenuPizzeria()?->getIngredients() ?? [] as $ingredient) {
+            if ($ingredient->getId() === $ingredientId && !\in_array($ingredientId, $this->ingredientFilter, true)) {
+                $this->ingredientFilter[] = $ingredientId;
+            }
+        }
+    }
+
+    #[LiveAction]
+    public function removeIngredientFilter(#[LiveArg] int $ingredientId): void
+    {
+        $this->ingredientFilter = array_values(array_filter($this->ingredientFilter, fn (int $id) => $id !== $ingredientId));
     }
 
     #[LiveAction]
     public function clearFilter(): void
     {
         $this->ingredientFilter = [];
+        $this->ingredientQuery = '';
+    }
+
+    /** @return list<Ingredient> ingredienti del filtro, in ordine alfabetico */
+    public function getSelectedIngredients(): array
+    {
+        return array_values(array_filter($this->ingredients(), fn (Ingredient $i) => \in_array($i->getId(), $this->ingredientFilter, true)));
+    }
+
+    /** @return list<Ingredient> ingredienti ancora da proporre nella ricerca, in ordine alfabetico */
+    public function getIngredientOptions(): array
+    {
+        return array_values(array_filter($this->ingredients(), fn (Ingredient $i) => !\in_array($i->getId(), $this->ingredientFilter, true)));
     }
 
     /** Copia nel campo pizza il nome di una pizza del menu della pizzeria della serata. */
@@ -241,7 +276,7 @@ final class PizzaOrder
         foreach ($this->getMenuPizzeria()?->getMenuPizzas() ?? [] as $menuPizza) {
             if ($menuPizza->getId() === $menuPizzaId) {
                 $this->pizzaName = $menuPizza->getName();
-                $this->showMenu = false;
+                $this->focusNote = true;
 
                 return;
             }
@@ -263,10 +298,12 @@ final class PizzaOrder
      */
     public function getMenu(): array
     {
-        $selected = array_map('intval', $this->ingredientFilter);
+        $selected = $this->ingredientFilter;
+        $pizzas = $this->getMenuPizzeria()?->getMenuPizzas()->toArray() ?? [];
+        usort($pizzas, fn (MenuPizza $a, MenuPizza $b) => strcmp($a->getNormalizedName(), $b->getNormalizedName()));
 
         return array_values(array_filter(
-            $this->getMenuPizzeria()?->getMenuPizzas()->toArray() ?? [],
+            $pizzas,
             fn (MenuPizza $pizza) => [] === array_diff($selected, $pizza->getIngredients()->map(fn (Ingredient $i) => $i->getId())->toArray()),
         ));
     }
@@ -294,6 +331,15 @@ final class PizzaOrder
         }
 
         return $prices;
+    }
+
+    /** @return list<Ingredient> ingredienti della pizzeria della serata, in ordine alfabetico */
+    private function ingredients(): array
+    {
+        $ingredients = $this->getMenuPizzeria()?->getIngredients()->toArray() ?? [];
+        usort($ingredients, fn (Ingredient $a, Ingredient $b) => strcmp($a->getNormalizedName(), $b->getNormalizedName()));
+
+        return $ingredients;
     }
 
     /** @param callable(): string $operation restituisce il messaggio di conferma */

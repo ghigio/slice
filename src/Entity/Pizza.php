@@ -45,12 +45,18 @@ class Pizza
     #[Assert\Range(min: 1, max: 10000)]
     private ?int $priceCents = null;
 
-    public function __construct(Eater $eater, string $person, string $pizzaName, ?int $priceCents)
+    /** Richiesta per il pizzaiolo (es. «senza basilico»): una pizza con nota non si aggrega e ha un prezzo a sé. */
+    #[ORM\Column(length: 200, nullable: true)]
+    #[Assert\Length(max: 200)]
+    private ?string $note = null;
+
+    public function __construct(Eater $eater, string $person, string $pizzaName, ?int $priceCents, ?string $note = null)
     {
         $this->eater = $eater;
         $this->setPerson($person);
         $this->setPizzaName($pizzaName);
         $this->setPriceCents($priceCents);
+        $this->setNote($note);
         $eater->addPizza($this);
     }
 
@@ -104,5 +110,22 @@ class Pizza
     public function setPriceCents(?int $priceCents): void
     {
         $this->priceCents = $priceCents;
+    }
+
+    public function getNote(): ?string
+    {
+        return $this->note;
+    }
+
+    public function hasNote(): bool
+    {
+        return null !== $this->note;
+    }
+
+    /** Nota ripulita dagli spazi; vuota → nessuna nota. */
+    public function setNote(?string $note): void
+    {
+        $note = NameNormalizer::clean((string) $note);
+        $this->note = '' === $note ? null : $note;
     }
 }

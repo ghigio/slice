@@ -8,6 +8,7 @@ use App\Text\PreferredForm;
 
 /**
  * Lista per il pizzaiolo: pizze aggregate per nome normalizzato, vista per gruppo e prezzi incoerenti tra gruppi.
+ * Le pizze con nota non si aggregano: una riga ciascuna, dopo quella della stessa pizza senza nota.
  */
 final class PizzaList
 {
@@ -32,7 +33,7 @@ final class PizzaList
         return new self([...$pizzas]);
     }
 
-    /** @return list<array{name: string, quantity: int}> */
+    /** @return list<array{name: string, quantity: int, note: ?string}> */
     public function lines(): array
     {
         return $this->aggregate($this->pizzas);
@@ -43,13 +44,16 @@ final class PizzaList
         return count($this->pizzas);
     }
 
-    /** Testo semplice da dettare o incollare: «3 x Margherita», una riga per pizza. */
+    /** Testo semplice da dettare o incollare: «3 x Margherita», «1 x Margherita (senza basilico)», una riga per pizza. */
     public function asText(): string
     {
-        return implode("\n", array_map(fn (array $line) => sprintf('%d x %s', $line['quantity'], $line['name']), $this->lines()));
+        return implode("\n", array_map(
+            fn (array $line) => sprintf('%d x %s', $line['quantity'], $line['name']).(null === $line['note'] ? '' : sprintf(' (%s)', $line['note'])),
+            $this->lines(),
+        ));
     }
 
-    /** @return list<array{eater: string, lines: list<array{name: string, quantity: int}>, total: int}> */
+    /** @return list<array{eater: string, lines: list<array{name: string, quantity: int, note: ?string}>, total: int}> */
     public function byEater(): array
     {
         $groups = [];
@@ -67,7 +71,8 @@ final class PizzaList
     }
 
     /**
-     * Pizze con lo stesso nome ma prezzi diversi in gruppi diversi (probabile errore di inserimento); le pizze senza prezzo non contano.
+     * Pizze con lo stesso nome ma prezzi diversi in gruppi diversi (probabile errore di inserimento); le pizze senza prezzo
+     * e quelle con nota, che hanno un prezzo a sé, non contano.
      *
      * @return list<array{name: string, rows: list<array{eater: string, person: string, pizzaName: string, priceCents: int}>}>
      */
@@ -75,7 +80,9 @@ final class PizzaList
     {
         $byName = [];
         foreach ($this->pizzas as $pizza) {
-            $byName[$pizza->getNormalizedName()][] = $pizza;
+            if (!$pizza->hasNote()) {
+                $byName[$pizza->getNormalizedName()][] = $pizza;
+            }
         }
 
         $conflicts = [];
@@ -110,11 +117,24 @@ final class PizzaList
     /**
      * @param list<Pizza> $pizzas
      *
-     * @return list<array{name: string, quantity: int}>
+     * @return list<array{name: string, quantity: int, note: ?string}>
      */
     private function aggregate(array $pizzas): array
     {
-        return array_map(fn (array $line) => ['name' => $line['name'], 'quantity' => $line['quantity']], $this->count($pizzas));
+        $noted = array_values(array_filter($pizzas, fn (Pizza $p) => $p->hasNote()));
+        usort($noted, fn (Pizza $a, Pizza $b) => [$a->getNormalizedName(), self::sortKey((string) $a->getNote())] <=> [$b->getNormalizedName(), self::sortKey((string) $b->getNote())]);
+
+        $lines = [];
+        foreach ($this->count(array_values(array_filter($pizzas, fn (Pizza $p) => !$p->hasNote()))) as $line) {
+            $lines[] = ['key' => $line['normalizedName'], 'line' => ['name' => $line['name'], 'quantity' => $line['quantity'], 'note' => null]];
+        }
+        foreach ($noted as $pizza) {
+            $lines[] = ['key' => $pizza->getNormalizedName(), 'line' => ['name' => $this->displayNames[$pizza->getNormalizedName()], 'quantity' => 1, 'note' => $pizza->getNote()]];
+        }
+        // usort è stabile: a parità di pizza la riga senza nota (inserita prima) resta in testa.
+        usort($lines, fn (array $a, array $b) => strcmp($a['key'], $b['key']));
+
+        return array_column($lines, 'line');
     }
 
     /**
