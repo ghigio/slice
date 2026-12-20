@@ -57,7 +57,7 @@ final class MenuPizzaPageTest extends WebTestCase
         self::assertSelectorTextContains('h1', 'Diavola');
         self::assertSame(['Mozzarella', 'Pomodoro', 'Salamino piccante'], $crawler->filter('[data-menu-pizza-ingredients] li')->each(fn ($n) => $n->text()));
         self::assertSelectorTextContains('[data-menu-pizza-price]', '8,00 €');
-        self::assertSame('Luca', $crawler->filter('#menu_pizza_order_person')->attr('value'), 'Persona dell\'ultima pizza inserita');
+        self::assertNull($crawler->filter('#menu_pizza_order_person')->attr('value'), 'Nessun nome precompilato: si sceglie tra le persone del gruppo');
         self::assertSame(['Anna', 'Luca'], $crawler->filter('[data-person-choices] button')->each(fn ($b) => $b->attr('data-fill-value-param')));
         self::assertSelectorExists('textarea#menu_pizza_order_note[maxlength="200"]');
         self::assertSelectorTextContains('button[type="submit"]', 'Aggiungi pizza · 8,00 €');
@@ -95,6 +95,7 @@ final class MenuPizzaPageTest extends WebTestCase
         $crawler = $this->client->request('GET', $this->url($this->diavola));
         $form = $crawler->filter('form[name="menu_pizza_order"]')->form();
         $values = $form->getPhpValues();
+        $values['menu_pizza_order']['person'] = 'Anna';
         $values['menu_pizza_order']['price'] = '1,00';
         $this->client->request('POST', $form->getUri(), $values);
 
@@ -105,7 +106,7 @@ final class MenuPizzaPageTest extends WebTestCase
     public function testNotaTroppoLunga(): void
     {
         $this->client->request('GET', $this->url($this->diavola));
-        $this->client->submitForm('menu_pizza_order[submit]', ['menu_pizza_order[note]' => str_repeat('a', 201)]);
+        $this->client->submitForm('menu_pizza_order[submit]', ['menu_pizza_order[person]' => 'Anna', 'menu_pizza_order[note]' => str_repeat('a', 201)]);
 
         self::assertResponseStatusCodeSame(422);
         self::assertSelectorTextContains('main', 'La nota può avere al massimo 200 caratteri.');

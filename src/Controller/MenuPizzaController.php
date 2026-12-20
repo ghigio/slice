@@ -60,7 +60,6 @@ final class MenuPizzaController extends AbstractController
             : $this->generateUrl('eater_show', ['token' => $eater->getToken()] + $filter);
 
         $form = $this->createForm(MenuPizzaOrderType::class, [
-            'person' => $this->lastPerson($eater),
             'price' => null === $menuPizza->getPriceCents() ? '' : MoneyFormatter::formatInput($menuPizza->getPriceCents()),
         ], ['as_organizer' => $asOrganizer]);
         $form->handleRequest($request);
@@ -113,18 +112,5 @@ final class MenuPizzaController extends AbstractController
         $ids = \is_array($ids) ? array_values(array_unique(array_map('intval', array_filter($ids, fn ($id) => \is_string($id) && ctype_digit($id))))) : [];
 
         return [] === $ids ? [] : ['ingredienti' => $ids];
-    }
-
-    /** Persona dell'ultima pizza inserita dal gruppo, per non riscriverla. */
-    private function lastPerson(Eater $eater): string
-    {
-        $last = null;
-        foreach ($eater->getPizzas() as $pizza) {
-            if (null === $last || $pizza->getId() > $last->getId()) {
-                $last = $pizza;
-            }
-        }
-
-        return $last?->getPerson() ?? '';
     }
 }
