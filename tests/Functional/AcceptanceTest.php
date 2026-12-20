@@ -89,8 +89,10 @@ final class AcceptanceTest extends WebTestCase
             $missing->set('prices', [MissingPrices::key($name) => $price])->call('apply', ['normalizedName' => $name]);
         }
         $margheritaB = $this->em->getRepository(Pizza::class)->findOneBy(['eater' => $b, 'normalizedName' => 'margherita']);
-        $this->createLiveComponent('PizzaOrder', ['eater' => $b, 'asOrganizer' => true])
-            ->call('startEdit', ['pizzaId' => $margheritaB->getId()])->set('editPrice', '6,50')->call('save');
+        // La correzione della singola pizza si fa dalla sua pagina di modifica.
+        $this->client->request('GET', sprintf('/s/%s/g/%s/pizza/%d', $evening->getAdminToken(), $b->getToken(), $margheritaB->getId()));
+        $this->client->submitForm('Salva', ['pizza_edit[price]' => '6,50']);
+        self::assertResponseRedirects();
 
         // Inserito il totale pagato, ogni gruppo vede listino, scontato, totale per persona e da rimborsare (caso 1).
         $this->createLiveComponent('BillForm', ['evening' => $evening])->set('paidTotal', '30')->call('save');

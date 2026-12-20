@@ -47,22 +47,6 @@ final class PizzaOrder
     #[LiveProp(writable: true)]
     public string $price = '';
 
-    #[LiveProp(writable: true)]
-    public ?int $editingId = null;
-
-    #[LiveProp(writable: true)]
-    public string $editPerson = '';
-
-    #[LiveProp(writable: true)]
-    public string $editPizzaName = '';
-
-    #[LiveProp(writable: true)]
-    public string $editPrice = '';
-
-    /** Nota per il pizzaiolo (es. «senza basilico»), in modifica; per le pizze del menu si inserisce nella loro pagina. */
-    #[LiveProp(writable: true)]
-    public string $editNote = '';
-
     /**
      * Id degli ingredienti del filtro del menu («fagiolini»), anche nell'URL per ritrovarlo tornando dalla pagina della pizza.
      * Dall'URL può arrivare un id di altre pizzerie: si legge solo con filterIds().
@@ -101,60 +85,13 @@ final class PizzaOrder
         });
     }
 
-    #[LiveAction]
-    public function startEdit(#[LiveArg] int $pizzaId): void
-    {
-        foreach ($this->eater->getPizzas() as $pizza) {
-            if ($pizza->getId() === $pizzaId) {
-                $this->editingId = $pizzaId;
-                $this->editPerson = $pizza->getPerson();
-                $this->editPizzaName = $pizza->getPizzaName();
-                $this->editPrice = $pizza->hasPrice() ? MoneyFormatter::formatInput($pizza->getPriceCents()) : '';
-                $this->editNote = (string) $pizza->getNote();
-            }
-        }
-    }
-
-    #[LiveAction]
-    public function cancelEdit(): void
-    {
-        $this->editingId = null;
-        $this->editPerson = $this->editPizzaName = $this->editPrice = $this->editNote = '';
-    }
-
-    #[LiveAction]
-    public function save(): void
-    {
-        if (null === $this->editingId) {
-            return;
-        }
-        $this->apply(function () {
-            $this->ordering->updatePizza($this->eater, $this->editingId, $this->editPerson, $this->editPizzaName, $this->editPrice, $this->asOrganizer, $this->editNote);
-            $this->cancelEdit();
-
-            return 'Pizza modificata.';
-        });
-    }
-
-    #[LiveAction]
-    public function delete(#[LiveArg] int $pizzaId): void
-    {
-        $this->apply(function () use ($pizzaId) {
-            $this->ordering->deletePizza($this->eater, $pizzaId, $this->asOrganizer);
-
-            return 'Pizza eliminata.';
-        });
-    }
-
     /** Sostituisce il nome digitato con la pizza simile già inserita, ricalcolata lato server. */
     #[LiveAction]
     public function useSuggestion(#[LiveArg] string $field): void
     {
-        match ($field) {
-            'pizzaName' => $this->pizzaName = $this->similarTo($this->pizzaName) ?? $this->pizzaName,
-            'editPizzaName' => $this->editPizzaName = $this->similarTo($this->editPizzaName) ?? $this->editPizzaName,
-            default => null,
-        };
+        if ('pizzaName' === $field) {
+            $this->pizzaName = $this->similarTo($this->pizzaName) ?? $this->pizzaName;
+        }
     }
 
     /** Pizza già inserita nella serata simile al nome digitato (es. «Salamino» per «Salamino piccante»). */
@@ -175,24 +112,26 @@ final class PizzaOrder
     }
 
     /**
-     * Persona => pizze, totale dei prezzi noti e numero di pizze senza prezzo, in ordine alfabetico.
-     * Il gruppo vede un totale solo se nessuna pizza è senza prezzo.
+     * Pizze del gruppo per il riepilogo: per persona (alfabetico), poi in ordine di inserimento.
      *
-     * @return array<string, array{pizzas: list<Pizza>, totalCents: int, missing: int}>
+     * @return list<Pizza>
      */
-    public function byPerson(): array
+    public function getOrderLines(): array
     {
-        $groups = [];
-        foreach ($this->eater->getPizzas() as $pizza) {
-            $group = &$groups[$pizza->getPerson()];
-            $group['pizzas'][] = $pizza;
-            $group['totalCents'] = ($group['totalCents'] ?? 0) + ($pizza->getPriceCents() ?? 0);
-            $group['missing'] = ($group['missing'] ?? 0) + ($pizza->hasPrice() ? 0 : 1);
-            unset($group);
-        }
-        uksort($groups, 'strcasecmp');
+        $pizzas = $this->eater->getPizzas()->toArray();
+        usort($pizzas, fn (Pizza $a, Pizza $b) => strcasecmp($a->getPerson(), $b->getPerson()) ?: $a->getId() <=> $b->getId());
 
-        return $groups;
+        return $pizzas;
+    }
+
+    /** Pagina di modifica della pizza, per il gruppo o per l'organizzatore. */
+    public function editUrl(Pizza $pizza): string
+    {
+        $params = ['token' => $this->eater->getToken(), 'pizzaId' => $pizza->getId()];
+
+        return $this->asOrganizer
+            ? $this->urls->generate('evening_eater_pizza_edit', $params + ['adminToken' => $this->eater->getEvening()->getAdminToken()])
+            : $this->urls->generate('eater_pizza_edit', $params);
     }
 
     /** Totale dei prezzi noti. */

@@ -32,7 +32,7 @@ final class PizzaOrderTest extends WebTestCase
         $this->em->flush();
     }
 
-    public function testElencoPerPersonaConTotaliEPolling(): void
+    public function testRiepilogoOrdinatoPerPersonaConTotaleEPolling(): void
     {
         $this->pizza($this->rossi, 'Luca', 'Diavola', 800);
         $this->pizza($this->rossi, 'Anna', 'Margherita', 700);
@@ -40,14 +40,13 @@ final class PizzaOrderTest extends WebTestCase
 
         $crawler = $this->component(asOrganizer: true)->render()->crawler();
 
-        self::assertSame(['Anna', 'Luca'], $crawler->filter('[data-person-name]')->each(fn (Crawler $n) => $n->text()));
-        self::assertStringContainsString('13,50 €', $this->personBlock($crawler, 'Anna')->filter('[data-person-total]')->text());
-        self::assertStringContainsString('8,00 €', $this->personBlock($crawler, 'Luca')->filter('[data-person-total]')->text());
+        self::assertSame(['Anna · Margherita', 'Anna · Marinara', 'Luca · Diavola'], $this->labels($crawler));
+        self::assertSame('3 pizze', $crawler->filter('[data-order-count]')->text());
         self::assertStringContainsString('21,50 €', $crawler->filter('[data-eater-total]')->text());
         self::assertStringContainsString('15000', (string) $crawler->filter('[data-poll]')->attr('data-poll'));
     }
 
-    public function testIlGruppoVedeIPrezziEITotaliSoloSeCompleti(): void
+    public function testIlGruppoVedeIPrezziEIlTotaleSoloSeCompleti(): void
     {
         $this->pizza($this->rossi, 'Anna', 'Margherita', 700);
         $this->pizza($this->rossi, 'Anna', 'Diavola', null);
@@ -57,31 +56,28 @@ final class PizzaOrderTest extends WebTestCase
 
         self::assertCount(0, $crawler->filter('input[data-model$="price"], input[data-model$="Price"]'));
         self::assertCount(0, $crawler->filter('[data-pizza-price-prices-value]'));
-        self::assertSame(['7,00 €', 'ND'], $this->personBlock($crawler, 'Anna')->filter('[data-pizza-price]')->each(fn (Crawler $n) => $n->text()));
-        self::assertCount(0, $this->personBlock($crawler, 'Anna')->filter('[data-person-total]'));
-        self::assertStringContainsString('6,50 €', $this->personBlock($crawler, 'Luca')->filter('[data-person-total]')->text());
+        self::assertSame(['7,00 €', 'ND', '6,50 €'], $crawler->filter('[data-order-line] [data-pizza-price]')->each(fn (Crawler $n) => $n->text()));
         self::assertStringContainsString('Totale disponibile quando tutte le pizze hanno un prezzo.', $crawler->filter('[data-eater-total]')->text());
 
         $this->em->getRepository(Pizza::class)->findOneBy(['pizzaName' => 'Diavola'])->setPriceCents(800);
         $this->em->flush();
         $crawler = $this->component()->render()->crawler();
-        self::assertStringContainsString('15,00 €', $this->personBlock($crawler, 'Anna')->filter('[data-person-total]')->text());
         self::assertStringContainsString('21,50 €', $crawler->filter('[data-eater-total]')->text());
     }
 
-    public function testNotaAncheFuoriMenuDaModifica(): void
+    public function testOgniRigaApreLaPaginaDiModifica(): void
     {
-        $component = $this->component();
-        $crawler = $component->set('person', 'Anna')->set('pizzaName', 'Margherita')->render()->crawler();
-        self::assertCount(0, $crawler->filter('#eater-'.$this->rossi->getId().'-note'), 'Nel form principale niente note');
-        $component->call('add');
-        $pizza = $this->em->getRepository(Pizza::class)->findOneBy(['eater' => $this->rossi]);
-        self::assertNull($pizza->getNote());
+        $pizza = new Pizza($this->rossi, 'Anna', 'Margherita', 700, 'ben cotta');
+        $this->em->persist($pizza);
+        $this->em->flush();
 
-        $crawler = $component->call('startEdit', ['pizzaId' => $pizza->getId()])->render()->crawler();
-        self::assertSame('', (string) $crawler->filter('#edit-note-'.$pizza->getId())->attr('value'));
-        $crawler = $component->set('editNote', 'ben cotta')->call('save')->render()->crawler();
-        self::assertStringContainsString('ben cotta', $this->personBlock($crawler, 'Anna')->filter('[data-pizza-note]')->text());
+        $crawler = $this->component()->render()->crawler();
+        $line = $crawler->filter('[data-order-line]');
+        self::assertSame(sprintf('/g/%s/pizza/%d', $this->rossi->getToken(), $pizza->getId()), $line->attr('href'));
+        self::assertSame('Modifica Anna · Margherita', $line->attr('aria-label'));
+        self::assertSame('ben cotta', $line->filter('[data-pizza-note]')->text());
+        self::assertCount(0, $crawler->filter('button:contains("Elimina"), button:contains("Modifica")'), 'Si modifica ed elimina dalla pagina della pizza');
+        self::assertCount(0, $crawler->filter('#eater-'.$this->rossi->getId().'-note'), 'Nel form principale niente note');
     }
 
     public function testAggiungeUnaPizzaEMantieneLaPersona(): void
@@ -90,7 +86,7 @@ final class PizzaOrderTest extends WebTestCase
         $component->set('person', 'Anna')->set('pizzaName', ' margherita ')->call('add');
         $crawler = $component->render()->crawler();
 
-        self::assertStringContainsString('margherita', $this->personBlock($crawler, 'Anna')->text());
+        self::assertSame(['Anna · margherita'], $this->labels($crawler));
         self::assertSame('Anna', $component->component()->person);
         self::assertSame('', $component->component()->pizzaName);
         self::assertCount(1, $this->em->getRepository(Pizza::class)->findBy(['eater' => $this->rossi]));
@@ -117,7 +113,8 @@ final class PizzaOrderTest extends WebTestCase
         self::assertStringContainsString("Ordini chiusi dall'organizzatore", $crawler->text());
         self::assertCount(0, $crawler->filter('input'));
         self::assertCount(0, $crawler->filter('button'));
-        self::assertStringContainsString('Margherita', $crawler->text());
+        self::assertSame(['Anna · Margherita'], $this->labels($crawler));
+        self::assertCount(0, $crawler->filter('a[data-order-line]'), 'Con ordini chiusi le righe non portano alla modifica');
     }
 
     public function testOrganizzatoreModificaAncheAOrdiniChiusi(): void
@@ -129,27 +126,23 @@ final class PizzaOrderTest extends WebTestCase
         $crawler = $component->set('person', 'Anna')->set('pizzaName', 'Margherita')->set('price', '7')->call('add')->render()->crawler();
 
         self::assertStringNotContainsString("Ordini chiusi dall'organizzatore", $crawler->text());
-        self::assertStringContainsString('Margherita', $this->personBlock($crawler, 'Anna')->text());
+        self::assertSame(['Anna · Margherita'], $this->labels($crawler));
+        self::assertSame(
+            sprintf('/s/%s/g/%s/pizza/%d', $this->evening->getAdminToken(), $this->rossi->getToken(), $this->em->getRepository(Pizza::class)->findOneBy(['eater' => $this->rossi])->getId()),
+            $crawler->filter('[data-order-line]')->attr('href'),
+        );
     }
 
-    public function testModificaEdEliminazione(): void
+    public function testLOrganizzatoreVedePrezzoDaDefinire(): void
     {
-        $pizza = $this->pizza($this->rossi, 'Anna', 'Margherita', 700);
-        $component = $this->component(asOrganizer: true);
+        $this->pizza($this->rossi, 'Anna', 'Margherita', 700);
+        $this->pizza($this->rossi, 'Luca', 'Diavola', null);
 
-        $component->call('startEdit', ['pizzaId' => $pizza->getId()]);
-        self::assertSame('7,00', $component->component()->editPrice);
+        $crawler = $this->component(asOrganizer: true)->render()->crawler();
 
-        $crawler = $component->set('editPizzaName', 'Bufala')->set('editPrice', '9')->call('save')->render()->crawler();
-        self::assertStringContainsString('Bufala', $crawler->text());
-        self::assertStringContainsString('9,00 €', $crawler->text());
-        self::assertNull($component->component()->editingId);
-
-        $deleteButton = $crawler->filter('button:contains("Elimina")');
-        self::assertNotEmpty($deleteButton->attr('data-confirm-message-param'));
-
-        $crawler = $component->call('delete', ['pizzaId' => $pizza->getId()])->render()->crawler();
-        self::assertStringContainsString('Nessuna pizza', $crawler->text());
+        self::assertSame(['7,00 €', 'Prezzo da definire'], $crawler->filter('[data-order-line] [data-pizza-price]')->each(fn (Crawler $n) => $n->text()));
+        self::assertStringContainsString('7,00 €', $crawler->filter('[data-eater-total]')->text());
+        self::assertStringContainsString('Più 1 pizza senza prezzo', $crawler->filter('[data-eater-total]')->text());
     }
 
     public function testSuggerimentiSenzaDatiDegliAltriGruppi(): void
@@ -179,17 +172,6 @@ final class PizzaOrderTest extends WebTestCase
         self::assertSame(['capricciosa' => '9,00', 'margherita' => '7,00'], $prices);
     }
 
-    public function testIlGruppoModificaSenzaCampoPrezzo(): void
-    {
-        $pizza = $this->pizza($this->rossi, 'Anna', 'Margherita', 700);
-        $component = $this->component();
-
-        $crawler = $component->call('startEdit', ['pizzaId' => $pizza->getId()])->render()->crawler();
-        self::assertCount(0, $crawler->filter('#edit-price-'.$pizza->getId()));
-
-        $component->set('editPerson', 'Luca')->call('save');
-        self::assertSame(700, $this->em->find(Pizza::class, $pizza->getId())->getPriceCents());
-    }
 
     public function testSuggerisceUnaPizzaSimileGiaInserita(): void
     {
@@ -210,18 +192,6 @@ final class PizzaOrderTest extends WebTestCase
         self::assertSame('Salamino', $this->em->getRepository(Pizza::class)->findOneBy(['eater' => $this->rossi])->getPizzaName());
     }
 
-    public function testSuggerimentoAncheNellaModifica(): void
-    {
-        $this->pizza($this->bianchi, 'Marta', 'Margherita', null);
-        $pizza = $this->pizza($this->rossi, 'Anna', 'Diavola', null);
-        $component = $this->component();
-
-        $crawler = $component->call('startEdit', ['pizzaId' => $pizza->getId()])->set('editPizzaName', 'Magherita')->render()->crawler();
-        self::assertStringContainsString('Esiste già «Margherita»', $crawler->filter('[data-similar-suggestion]')->text());
-
-        $component->call('useSuggestion', ['field' => 'editPizzaName']);
-        self::assertSame('Margherita', $component->component()->editPizzaName);
-    }
 
     private function component(bool $asOrganizer = false): TestLiveComponent
     {
@@ -237,8 +207,9 @@ final class PizzaOrderTest extends WebTestCase
         return $pizza;
     }
 
-    private function personBlock(Crawler $crawler, string $person): Crawler
+    /** @return list<string> */
+    private function labels(Crawler $crawler): array
     {
-        return $crawler->filter('[data-person-block]')->reduce(fn (Crawler $b) => $b->filter('[data-person-name]')->text() === $person)->first();
+        return $crawler->filter('[data-order-line] [data-line-label]')->each(fn (Crawler $n) => $n->text());
     }
 }

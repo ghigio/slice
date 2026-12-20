@@ -194,12 +194,12 @@ final class BillManagementTest extends KernelTestCase
         $marinara = $this->b->getPizzas()->last();
 
         // Modifica compatibile: Marinara a 6,00 €.
-        $ordering->updatePizza($this->b, $marinara->getId(), 'Marta', 'Marinara', '6', true);
+        $ordering->updatePizza($this->b, $marinara->getId(), 'Marta', '6', true);
         self::assertSame(600, $marinara->getPriceCents());
 
         // Marinara a 0,30 €: S = 2730, D = 230, 0,575 € in meno a pizza → −0,27 €.
         try {
-            $ordering->updatePizza($this->b, $marinara->getId(), 'Marta', 'Marinara', '0,30', true);
+            $ordering->updatePizza($this->b, $marinara->getId(), 'Marta', '0,30', true);
             self::fail('Attesa EveningRuleException');
         } catch (EveningRuleException $e) {
             self::assertSame('Con questa modifica, in modalità uguale, la pizza Marinara di Marta (Famiglia B) da 0,30 € andrebbe a -0,27 €: passa alla modalità proporzionale.', $e->getMessage());

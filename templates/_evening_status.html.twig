@@ -1,0 +1,3 @@
+{# Stato della serata nella barra in alto delle pagine del gruppo: un'etichetta, non un link. #}
+{% set open = evening.status.value == 'orders_open' %}
+<span class="status-badge {{ open ? 'status-open' : 'status-closed' }}" data-evening-status>{{ evening.status.label }}</span>

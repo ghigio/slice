@@ -27,7 +27,11 @@
         <a href="#contenuto" class="skip-link btn btn-primary">Vai al contenuto</a>
         <nav class="navbar bg-body-tertiary border-bottom" aria-label="Slice">
             <div class="container" style="max-width: 40rem">
-                <a class="navbar-brand fw-semibold" href="{{ path('home') }}"><span aria-hidden="true">🍕</span> Slice</a>
+                <a class="navbar-brand d-inline-flex align-items-center gap-2" href="{{ path('home') }}">
+                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="text-primary" aria-hidden="true"><path d="M12 2 2 20h20L12 2z"></path><circle cx="10" cy="14" r="1.3"></circle><circle cx="14" cy="16" r="1.3"></circle><circle cx="12.5" cy="10.5" r="1.1"></circle></svg>
+                    Slice
+                </a>
+                {% block nav_status %}{% endblock %}
             </div>
         </nav>
         <main id="contenuto" class="container py-4" tabindex="-1">

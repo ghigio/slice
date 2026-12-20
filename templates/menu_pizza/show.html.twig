@@ -2,30 +2,42 @@
 
 {% block title %}{{ menu_pizza.name }} · {{ eater.name }} · Slice{% endblock %}
 
+{% block nav_status %}{{ include('_evening_status.html.twig') }}{% endblock %}
+
 {% block body %}
-    <a href="{{ back_url }}" class="d-inline-block mb-3">← Torna al menu</a>
+    <a href="{{ back_url }}" class="back-link"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"></path></svg>Torna al menu</a>
     <header class="mb-4">
-        <p class="text-body-secondary mb-1">{{ evening.name }} · {{ eater.name }}</p>
-        <div class="d-flex justify-content-between align-items-baseline gap-2">
-            <h1 class="h3 mb-1">{{ menu_pizza.name }}</h1>
-            <span class="fs-5 text-nowrap" data-menu-pizza-price>{{ menu_pizza.priceCents is null ? 'ND' : menu_pizza.priceCents|money }}</span>
+        <p class="text-body-secondary small mb-1">{{ evening.name }} · {{ eater.name }}</p>
+        <div class="d-flex justify-content-between align-items-baseline gap-3">
+            <h1 class="display-title mb-0">{{ menu_pizza.name }}</h1>
+            <span class="price-tag" data-menu-pizza-price>{{ menu_pizza.priceCents is null ? 'ND' : menu_pizza.priceCents|money }}</span>
         </div>
-        <p class="mb-0" data-menu-pizza-ingredients>
-            {%- set ingredients = menu_pizza.ingredients|map(i => i.name)|sort((a, b) => a|lower <=> b|lower) -%}
-            {{ ingredients is empty ? 'Ingredienti non indicati.' : ingredients|join(', ') }}
-        </p>
+        {%- set ingredients = menu_pizza.ingredients|map(i => i.name)|sort((a, b) => a|lower <=> b|lower) -%}
+        {% if ingredients is empty %}
+            <p class="text-body-secondary mt-2 mb-0" data-menu-pizza-ingredients>Ingredienti non indicati.</p>
+        {% else %}
+            <ul class="list-unstyled d-flex flex-wrap gap-2 mt-3 mb-0" data-menu-pizza-ingredients aria-label="Ingredienti">
+                {% for name in ingredients %}<li class="tag">{{ name }}</li>{% endfor %}
+            </ul>
+        {% endif %}
     </header>
 
     {% if editable %}
-        {{ form_start(form, {attr: {class: 'card card-body'}}) }}
+        {{ form_start(form, {attr: {class: 'd-flex flex-column gap-1'}}) }}
             {{ form_errors(form) }}
-            {{ form_row(form.person) }}
-            <datalist id="menu-pizza-persons">
-                {% for name in persons %}<option value="{{ name }}"></option>{% endfor %}
-            </datalist>
+            <div {{ stimulus_controller('fill') }}>
+                {{ form_row(form.person, {row_attr: {class: 'mb-2'}}) }}
+                {% if persons is not empty %}
+                    <div class="d-flex flex-wrap gap-2 mb-3" role="group" aria-label="Persone del gruppo" data-person-choices>
+                        {% for name in persons %}
+                            <button type="button" class="btn btn-outline-secondary btn-sm rounded-pill px-3" data-action="fill#fill" data-fill-value-param="{{ name }}">{{ name }}</button>
+                        {% endfor %}
+                    </div>
+                {% endif %}
+            </div>
             {{ form_row(form.note) }}
             {% if form.price is defined %}{{ form_row(form.price) }}{% endif %}
-            {{ form_row(form.submit) }}
+            {{ form_widget(form.submit, {label: menu_pizza.priceCents is null or as_organizer ? 'Aggiungi pizza' : 'Aggiungi pizza · ' ~ menu_pizza.priceCents|money}) }}
         {{ form_end(form) }}
     {% else %}
         <div class="alert alert-secondary" role="status">

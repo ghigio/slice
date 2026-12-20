@@ -55,11 +55,12 @@ final class MenuPizzaPageTest extends WebTestCase
 
         self::assertResponseIsSuccessful();
         self::assertSelectorTextContains('h1', 'Diavola');
-        self::assertSelectorTextContains('[data-menu-pizza-ingredients]', 'Mozzarella, Pomodoro, Salamino piccante');
+        self::assertSame(['Mozzarella', 'Pomodoro', 'Salamino piccante'], $crawler->filter('[data-menu-pizza-ingredients] li')->each(fn ($n) => $n->text()));
         self::assertSelectorTextContains('[data-menu-pizza-price]', '8,00 €');
         self::assertSame('Luca', $crawler->filter('#menu_pizza_order_person')->attr('value'), 'Persona dell\'ultima pizza inserita');
-        self::assertSame(['Anna', 'Luca'], $crawler->filter('datalist option')->each(fn ($o) => $o->attr('value')));
-        self::assertSelectorExists('#menu_pizza_order_note[maxlength="200"]');
+        self::assertSame(['Anna', 'Luca'], $crawler->filter('[data-person-choices] button')->each(fn ($b) => $b->attr('data-fill-value-param')));
+        self::assertSelectorExists('textarea#menu_pizza_order_note[maxlength="200"]');
+        self::assertSelectorTextContains('button[type="submit"]', 'Aggiungi pizza · 8,00 €');
         self::assertSelectorNotExists('#menu_pizza_order_price');
         self::assertSame('/g/'.$this->rossi->getToken().'?ingredienti%5B0%5D='.$this->mozzarella->getId(), $crawler->filter('a:contains("Torna al menu")')->attr('href'));
     }
@@ -74,7 +75,7 @@ final class MenuPizzaPageTest extends WebTestCase
     public function testAggiungeLaPizzaConNotaETornaAlMenuColFiltro(): void
     {
         $this->client->request('GET', $this->url($this->diavola).'?ingredienti[]='.$this->mozzarella->getId());
-        $this->client->submitForm('Aggiungi pizza', [
+        $this->client->submitForm('menu_pizza_order[submit]', [
             'menu_pizza_order[person]' => ' Marta ',
             'menu_pizza_order[note]' => 'ben cotta',
         ]);
@@ -92,7 +93,7 @@ final class MenuPizzaPageTest extends WebTestCase
     public function testIlPrezzoInviatoDalGruppoEIgnorato(): void
     {
         $crawler = $this->client->request('GET', $this->url($this->diavola));
-        $form = $crawler->selectButton('Aggiungi pizza')->form();
+        $form = $crawler->filter('form[name="menu_pizza_order"]')->form();
         $values = $form->getPhpValues();
         $values['menu_pizza_order']['price'] = '1,00';
         $this->client->request('POST', $form->getUri(), $values);
@@ -104,7 +105,7 @@ final class MenuPizzaPageTest extends WebTestCase
     public function testNotaTroppoLunga(): void
     {
         $this->client->request('GET', $this->url($this->diavola));
-        $this->client->submitForm('Aggiungi pizza', ['menu_pizza_order[note]' => str_repeat('a', 201)]);
+        $this->client->submitForm('menu_pizza_order[submit]', ['menu_pizza_order[note]' => str_repeat('a', 201)]);
 
         self::assertResponseStatusCodeSame(422);
         self::assertSelectorTextContains('main', 'La nota può avere al massimo 200 caratteri.');
@@ -114,7 +115,7 @@ final class MenuPizzaPageTest extends WebTestCase
     public function testPersonaObbligatoria(): void
     {
         $this->client->request('GET', $this->url($this->diavola));
-        $this->client->submitForm('Aggiungi pizza', ['menu_pizza_order[person]' => '']);
+        $this->client->submitForm('menu_pizza_order[submit]', ['menu_pizza_order[person]' => '']);
 
         self::assertResponseStatusCodeSame(422);
         self::assertNull($this->em->getRepository(Pizza::class)->findOneBy(['pizzaName' => 'Diavola']));
@@ -127,7 +128,7 @@ final class MenuPizzaPageTest extends WebTestCase
         self::assertSame('8,00', $crawler->filter('#menu_pizza_order_price')->attr('value'));
         self::assertSame(sprintf('/s/%s/g/%s', $this->evening->getAdminToken(), $this->rossi->getToken()), $crawler->filter('a:contains("Torna al menu")')->attr('href'));
 
-        $this->client->submitForm('Aggiungi pizza', ['menu_pizza_order[person]' => 'Marta', 'menu_pizza_order[price]' => '9,50']);
+        $this->client->submitForm('menu_pizza_order[submit]', ['menu_pizza_order[person]' => 'Marta', 'menu_pizza_order[price]' => '9,50']);
 
         self::assertResponseRedirects(sprintf('/s/%s/g/%s', $this->evening->getAdminToken(), $this->rossi->getToken()), 303);
         $pizza = $this->em->getRepository(Pizza::class)->findOneBy(['eater' => $this->rossi, 'pizzaName' => 'Diavola']);
@@ -172,7 +173,7 @@ final class MenuPizzaPageTest extends WebTestCase
     public function testOrdiniChiusiNessunForm(): void
     {
         $crawler = $this->client->request('GET', $this->url($this->diavola));
-        $form = $crawler->selectButton('Aggiungi pizza')->form();
+        $form = $crawler->filter('form[name="menu_pizza_order"]')->form();
         $this->evening->setStatus(EveningStatus::OrdersClosed);
         $this->em->flush();
 

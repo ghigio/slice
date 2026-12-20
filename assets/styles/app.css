@@ -1,5 +1,250 @@
 /* Personalizzazioni di Slice sopra Bootstrap: mobile-first, uso con una mano su schermi da 360 px. */
 
+/* Caratteri serviti dall'app (licenza OFL: assets/fonts/*-OFL.txt): nessuna richiesta a servizi esterni. */
+@font-face {
+    font-family: 'Inter';
+    font-style: normal;
+    font-weight: 400 600;
+    font-display: swap;
+    src: url('../fonts/inter-latin.woff2') format('woff2');
+}
+
+@font-face {
+    font-family: 'Bricolage Grotesque';
+    font-style: normal;
+    font-weight: 600 700;
+    font-display: swap;
+    src: url('../fonts/bricolage-grotesque-latin.woff2') format('woff2');
+}
+
+/* Look «Forno»: rosso pomodoro come accento, verde basilico per i filtri, inchiostro caldo. */
+:root,
+[data-bs-theme=light] {
+    --slice-display: 'Bricolage Grotesque', 'Inter', system-ui, sans-serif;
+    --bs-body-font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+    --bs-body-color: #1c1917;
+    --bs-body-color-rgb: 28, 25, 23;
+    --bs-body-bg: #ffffff;
+    --bs-secondary-color: #57534e;
+    --bs-tertiary-bg: #f5f3f0;
+    --bs-tertiary-bg-rgb: 245, 243, 240;
+    --bs-border-color: #e7e2dc;
+    --bs-primary: #b91c1c;
+    --bs-primary-rgb: 185, 28, 28;
+    --bs-primary-text-emphasis: #7f1d1d;
+    --bs-primary-bg-subtle: #fef2f2;
+    --bs-primary-border-subtle: #fecaca;
+    --bs-success: #166534;
+    --bs-success-rgb: 22, 101, 52;
+    --bs-link-color: #b91c1c;
+    --bs-link-color-rgb: 185, 28, 28;
+    --bs-link-hover-color: #7f1d1d;
+    --bs-link-hover-color-rgb: 127, 29, 29;
+    --bs-border-radius: .75rem;
+    --bs-border-radius-lg: .875rem;
+    --bs-border-radius-sm: .5rem;
+    --bs-focus-ring-color: rgba(185, 28, 28, .3);
+    --slice-chip-bg: #166534;
+    --slice-chip-color: #ffffff;
+    --slice-open-bg: #dcfce7;
+    --slice-open-color: #14532d;
+    --slice-open-dot: #16a34a;
+    --slice-btn-bg: #b91c1c;
+    --slice-btn-hover: #991b1b;
+}
+
+[data-bs-theme=dark] {
+    --bs-body-color: #f5f3f0;
+    --bs-body-color-rgb: 245, 243, 240;
+    --bs-body-bg: #1c1917;
+    --bs-secondary-color: #a8a29e;
+    --bs-tertiary-bg: #292524;
+    --bs-tertiary-bg-rgb: 41, 37, 36;
+    --bs-border-color: #44403c;
+    --bs-primary: #f87171;
+    --bs-primary-rgb: 248, 113, 113;
+    --bs-primary-text-emphasis: #fecaca;
+    --bs-primary-bg-subtle: #2c1515;
+    --bs-primary-border-subtle: #7f1d1d;
+    --bs-success: #4ade80;
+    --bs-success-rgb: 74, 222, 128;
+    --bs-link-color: #fca5a5;
+    --bs-link-color-rgb: 252, 165, 165;
+    --bs-link-hover-color: #fecaca;
+    --bs-link-hover-color-rgb: 254, 202, 202;
+    --bs-focus-ring-color: rgba(248, 113, 113, .35);
+    --slice-chip-bg: #bbf7d0;
+    --slice-chip-color: #14532d;
+    --slice-open-bg: #14532d;
+    --slice-open-color: #dcfce7;
+    --slice-open-dot: #4ade80;
+    --slice-btn-bg: #dc2626;
+    --slice-btn-hover: #b91c1c;
+}
+
+h1, h2, h3, .h1, .h2, .h3, .navbar-brand, .display-title, .section-title, .price-tag, .amount-lg {
+    font-family: var(--slice-display);
+}
+
+h1, .h1 { font-weight: 700; letter-spacing: -.01em; }
+
+.navbar-brand { font-weight: 700; }
+
+.btn-primary {
+    --bs-btn-bg: var(--slice-btn-bg);
+    --bs-btn-border-color: var(--slice-btn-bg);
+    --bs-btn-hover-bg: var(--slice-btn-hover);
+    --bs-btn-hover-border-color: var(--slice-btn-hover);
+    --bs-btn-active-bg: var(--slice-btn-hover);
+    --bs-btn-active-border-color: var(--slice-btn-hover);
+    --bs-btn-disabled-bg: var(--slice-btn-bg);
+    --bs-btn-disabled-border-color: var(--slice-btn-bg);
+    --bs-btn-focus-shadow-rgb: var(--bs-primary-rgb);
+    font-weight: 600;
+}
+
+.btn-outline-primary {
+    --bs-btn-color: var(--bs-primary);
+    --bs-btn-border-color: var(--bs-primary);
+    --bs-btn-hover-bg: var(--slice-btn-bg);
+    --bs-btn-hover-border-color: var(--slice-btn-bg);
+    --bs-btn-active-bg: var(--slice-btn-hover);
+    --bs-btn-active-border-color: var(--slice-btn-hover);
+    --bs-btn-focus-shadow-rgb: var(--bs-primary-rgb);
+}
+
+/* Pulsante secondario con il colore del testo: chiaro e scuro. */
+.btn-outline-body {
+    --bs-btn-color: var(--bs-body-color);
+    --bs-btn-border-color: var(--bs-body-color);
+    --bs-btn-hover-color: var(--bs-body-bg);
+    --bs-btn-hover-bg: var(--bs-body-color);
+    --bs-btn-hover-border-color: var(--bs-body-color);
+    --bs-btn-active-color: var(--bs-body-bg);
+    --bs-btn-active-bg: var(--bs-body-color);
+    border-width: 1.5px;
+    font-weight: 600;
+}
+
+.btn-outline-danger { font-weight: 600; }
+
+.form-control,
+.form-select {
+    border-width: 1.5px;
+}
+
+.form-control:focus,
+.form-select:focus,
+.form-check-input:focus {
+    border-color: var(--bs-primary);
+    box-shadow: 0 0 0 .2rem var(--bs-focus-ring-color);
+}
+
+.form-check-input:checked {
+    background-color: var(--slice-btn-bg);
+    border-color: var(--slice-btn-bg);
+}
+
+.form-label { font-weight: 500; }
+
+.min-w-0 { min-width: 0; }
+.flex-none { flex: none; }
+
+/* Titoli e prezzi delle pagine della pizza. */
+.display-title { font-size: 2.25rem; line-height: 1.05; font-weight: 700; }
+.section-title { font-size: 1.5rem; font-weight: 700; margin-bottom: .75rem; }
+.price-tag { font-size: 1.5rem; font-weight: 700; color: var(--bs-primary); white-space: nowrap; }
+.amount-lg { font-size: 1.375rem; font-weight: 700; }
+
+.back-link {
+    display: inline-flex;
+    align-items: center;
+    gap: .375rem;
+    min-height: 2.75rem;
+    margin-bottom: .75rem;
+    font-weight: 500;
+    text-decoration: none;
+}
+
+/* Etichetta dello stato della serata nella barra in alto. */
+.status-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: .375rem;
+    padding: .25rem .625rem;
+    border-radius: 999px;
+    font-size: .8125rem;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.status-open { background: var(--slice-open-bg); color: var(--slice-open-color); }
+.status-open::before { content: ''; width: .5rem; height: .5rem; border-radius: 50%; background: var(--slice-open-dot); }
+.status-closed { background: var(--bs-tertiary-bg); color: var(--bs-secondary-color); }
+
+/* Riepilogo dell'ordine del gruppo: righe che portano alla modifica. */
+.order-summary {
+    padding: 1rem;
+    border-radius: 1rem;
+    background: var(--bs-primary-bg-subtle);
+}
+
+.order-line {
+    display: flex;
+    align-items: center;
+    gap: .5rem;
+    min-height: 2.75rem;
+    padding: .375rem 0;
+    color: var(--bs-body-color);
+    text-decoration: none;
+}
+
+a.order-line:hover .order-line-icon,
+a.order-line:focus-visible .order-line-icon { color: var(--bs-primary); }
+
+.order-line-icon { flex: none; color: var(--bs-secondary-color); }
+
+.order-total {
+    margin-top: .5rem;
+    padding-top: .625rem;
+    border-top: 1px solid var(--bs-primary-border-subtle);
+}
+
+/* Menu della pizzeria: card con «Scegli», ricerca e «fagiolini». */
+.menu-card {
+    display: flex;
+    align-items: center;
+    gap: .875rem;
+    padding: .875rem .875rem .875rem 1rem;
+    border: 1px solid var(--bs-border-color);
+    border-radius: .875rem;
+}
+
+.search-field { position: relative; }
+.search-field svg { position: absolute; left: .875rem; top: 50%; transform: translateY(-50%); color: var(--bs-secondary-color); pointer-events: none; }
+.search-field .form-control { padding-left: 2.625rem; }
+
+.chip {
+    display: inline-flex;
+    align-items: center;
+    gap: .375rem;
+    min-height: 2.25rem;
+    padding: 0 .75rem 0 .875rem;
+    border: 0;
+    border-radius: 999px;
+    background: var(--slice-chip-bg);
+    color: var(--slice-chip-color);
+    font-size: .875rem;
+    font-weight: 500;
+}
+
+.tag {
+    padding: .375rem .75rem;
+    border-radius: 999px;
+    background: var(--bs-tertiary-bg);
+    font-size: .875rem;
+}
+
 /* Colonna di lettura comoda anche su desktop. */
 main.container {
     max-width: 40rem;

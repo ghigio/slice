@@ -5,7 +5,9 @@ namespace App\Tests\Functional;
 use App\Entity\Eater;
 use App\Entity\Evening;
 use App\Entity\Pizza;
+use App\Enum\EveningStatus;
 use Doctrine\ORM\EntityManagerInterface;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 
@@ -34,10 +36,10 @@ final class EaterPagesTest extends WebTestCase
         $this->client->request('GET', '/g/'.$this->rossi->getToken());
 
         self::assertResponseIsSuccessful();
-        self::assertSelectorTextContains('h1', 'Pizza da Gino');
-        self::assertSelectorTextContains('header', 'Da Gino');
-        self::assertSelectorTextContains('header', '19/10/2026');
-        self::assertSelectorTextContains('header', 'Famiglia Rossi');
+        self::assertSelectorTextContains('h1', 'Famiglia Rossi');
+        self::assertSelectorTextContains('main header', 'Pizza da Gino');
+        self::assertSelectorTextContains('main header', 'Da Gino');
+        self::assertSelectorTextContains('main header', '19/10/2026');
         self::assertSelectorExists('[data-live-name-value="PizzaOrder"]');
         self::assertSelectorTextNotContains('main', 'Marta');
         self::assertSelectorTextNotContains('main', 'Famiglia Bianchi');
@@ -72,4 +74,26 @@ final class EaterPagesTest extends WebTestCase
         $link = $crawler->filter('[data-eater-row]')->reduce(fn ($r) => str_contains($r->text(), 'Famiglia Rossi'))->filter('a:contains("Pizze")');
         self::assertSame(sprintf('/s/%s/g/%s', $this->evening->getAdminToken(), $this->rossi->getToken()), $link->attr('href'));
     }
+
+    public static function statusLabels(): iterable
+    {
+        yield 'ordini aperti' => [EveningStatus::OrdersOpen, 'Ordini aperti', 'status-open'];
+        yield 'ordini chiusi' => [EveningStatus::OrdersClosed, 'Ordini chiusi', 'status-closed'];
+        yield 'conto inserito' => [EveningStatus::BillEntered, 'Conto inserito', 'status-closed'];
+        yield 'archiviata' => [EveningStatus::Archived, 'Archiviata', 'status-closed'];
+    }
+
+    #[DataProvider('statusLabels')]
+    public function testEtichettaDelloStatoNellaBarra(EveningStatus $status, string $label, string $class): void
+    {
+        $this->evening->setStatus($status);
+        self::getContainer()->get(EntityManagerInterface::class)->flush();
+
+        $crawler = $this->client->request('GET', '/g/'.$this->rossi->getToken());
+
+        $badge = $crawler->filter('nav [data-evening-status]');
+        self::assertSame($label, $badge->text());
+        self::assertStringContainsString($class, (string) $badge->attr('class'));
+    }
 }
+

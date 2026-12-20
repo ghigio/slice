@@ -41,8 +41,8 @@ final class OptionalPriceTest extends WebTestCase
 
         $crawler = $component->set('person', 'Anna')->set('pizzaName', 'Margherita')->set('price', '')->call('add')->render()->crawler();
 
-        self::assertStringContainsString('Prezzo da definire', $crawler->filter('[data-person-block]')->text());
-        self::assertSame('da definire', $crawler->filter('[data-person-total]')->text());
+        self::assertSame('Prezzo da definire', $crawler->filter('[data-order-line] [data-pizza-price]')->text());
+        self::assertStringContainsString('1 pizza senza prezzo', $crawler->filter('[data-eater-total]')->text());
         self::assertCount(1, $this->em->getRepository(Pizza::class)->findBy(['eater' => $this->rossi]));
     }
 
@@ -54,7 +54,7 @@ final class OptionalPriceTest extends WebTestCase
 
         $crawler = $this->createLiveComponent('PizzaOrder', ['eater' => $this->rossi, 'asOrganizer' => true])->render()->crawler();
 
-        self::assertStringContainsString('7,00 € + 1 da definire', $crawler->filter('[data-person-total]')->text());
+        self::assertStringContainsString('7,00 €', $crawler->filter('[data-eater-total]')->text());
         self::assertStringContainsString('1 pizza senza prezzo', $crawler->filter('[data-eater-total]')->text());
     }
 

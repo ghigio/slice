@@ -4,6 +4,7 @@ namespace App\Form;
 
 use Symfony\Component\Form\AbstractType;
 use Symfony\Component\Form\Extension\Core\Type\SubmitType;
+use Symfony\Component\Form\Extension\Core\Type\TextareaType;
 use Symfony\Component\Form\Extension\Core\Type\TextType;
 use Symfony\Component\Form\FormBuilderInterface;
 use Symfony\Component\OptionsResolver\OptionsResolver;
@@ -17,12 +18,13 @@ final class MenuPizzaOrderType extends AbstractType
             ->add('person', TextType::class, [
                 'label' => 'Persona',
                 'required' => false,
-                'attr' => ['maxlength' => 60, 'autocomplete' => 'off', 'list' => 'menu-pizza-persons', 'class' => 'form-control-lg'],
+                'attr' => ['maxlength' => 60, 'autocomplete' => 'off', 'class' => 'form-control-lg', 'data-fill-target' => 'field'],
             ])
-            ->add('note', TextType::class, [
+            ->add('note', TextareaType::class, [
                 'label' => 'Note, facoltative',
                 'required' => false,
-                'attr' => ['maxlength' => 200, 'autocomplete' => 'off', 'placeholder' => 'senza basilico, ben cotta…', 'autofocus' => true],
+                'help' => 'Arriva al pizzaiolo così come la scrivi. Massimo 200 caratteri.',
+                'attr' => ['maxlength' => 200, 'rows' => 3, 'placeholder' => 'senza basilico, ben cotta…', 'autofocus' => true, 'class' => 'form-control-lg'],
             ]);
         if ($options['as_organizer']) {
             $builder->add('price', TextType::class, [

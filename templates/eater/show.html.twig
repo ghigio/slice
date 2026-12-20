@@ -2,13 +2,12 @@
 
 {% block title %}{{ eater.name }} · {{ evening.name }} · Slice{% endblock %}
 
+{% block nav_status %}{{ include('_evening_status.html.twig') }}{% endblock %}
+
 {% block body %}
     <header class="mb-4" {{ stimulus_controller('remember-link', {kind: 'gruppo', name: eater.name, evening: evening.name, date: evening.date|date('Y-m-d'), path: path('eater_show', {token: eater.token})}) }}>
-        <h1 class="h3 mb-1">{{ evening.name }}</h1>
-        <p class="text-body-secondary mb-0">
-            {{ evening.date|date }}{% if evening.pizzeria %} · {{ evening.pizzeria }}{% endif %}
-        </p>
-        <p class="fs-5 fw-semibold mb-0">{{ eater.name }}</p>
+        <p class="text-body-secondary small mb-1">{{ evening.name }} · {{ evening.date|date }}{% if evening.pizzeria %} · {{ evening.pizzeria }}{% endif %}</p>
+        <h1 class="display-title mb-0">{{ eater.name }}</h1>
     </header>
     {% if app.flashes('eater_created') is not empty %}
         {% set eater_url = url('eater_show', {token: eater.token}) %}

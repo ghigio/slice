@@ -55,24 +55,23 @@ final class PizzaOrdering
     }
 
     /** @param ?string $note null lascia la nota com'è */
-    public function updatePizza(Eater $eater, int $pizzaId, string $person, string $pizzaName, string $price, bool $asOrganizer, ?string $note = null): void
+    /** Cambia persona, nota e (solo l'organizzatore) prezzo; la pizza non cambia: per cambiarla la si elimina. */
+    public function updatePizza(Eater $eater, int $pizzaId, string $person, string $price, bool $asOrganizer, ?string $note = null): void
     {
         $this->assertCanEdit($eater->getEvening(), $asOrganizer);
         $pizza = $this->pizza($eater, $pizzaId);
-        [$person, $pizzaName, $priceCents] = $this->validate($eater->getEvening(), $person, $pizzaName, $asOrganizer ? $price : null);
+        [$person, , $priceCents] = $this->validate($eater->getEvening(), $person, $pizza->getPizzaName(), $asOrganizer ? $price : null);
         $note = null === $note ? $pizza->getNote() : $this->validNote($note);
         if (!$asOrganizer) {
-            // Cambiando pizza o nota il prezzo torna quello di default; cambiando solo la persona resta.
-            $normalizedName = NameNormalizer::normalize($pizzaName);
-            $priceCents = $normalizedName === $pizza->getNormalizedName() && $note === $pizza->getNote()
+            // Cambiando la nota il prezzo torna quello di default; cambiando solo la persona resta.
+            $priceCents = $note === $pizza->getNote()
                 ? $pizza->getPriceCents()
-                : $this->knownPriceFor($eater->getEvening(), $normalizedName, null !== $note);
+                : $this->knownPriceFor($eater->getEvening(), $pizza->getNormalizedName(), null !== $note);
         }
         $key = spl_object_id($pizza);
-        $this->assertBillStillComputable($eater->getEvening(), fn (array $prices) => array_replace($prices, [$key => $priceCents]), [$key => [$pizzaName, $person, $eater->getName()]]);
+        $this->assertBillStillComputable($eater->getEvening(), fn (array $prices) => array_replace($prices, [$key => $priceCents]), [$key => [$pizza->getPizzaName(), $person, $eater->getName()]]);
 
         $pizza->setPerson($person);
-        $pizza->setPizzaName($pizzaName);
         $pizza->setPriceCents($priceCents);
         $pizza->setNote($note);
         $this->em->flush();

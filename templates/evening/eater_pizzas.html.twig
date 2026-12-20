@@ -3,10 +3,10 @@
 {% block title %}{{ eater.name }} · {{ evening.name }} · Slice{% endblock %}
 
 {% block body %}
-    <a href="{{ path('evening_admin', {adminToken: evening.adminToken}) }}" class="d-inline-block mb-3">← Torna alla serata</a>
+    <a href="{{ path('evening_admin', {adminToken: evening.adminToken}) }}" class="back-link"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"></path></svg>Torna alla serata</a>
     <header class="mb-4">
-        <h1 class="h3 mb-1">{{ eater.name }}</h1>
-        <p class="text-body-secondary mb-0">{{ evening.name }} · {{ evening.date|date }}</p>
+        <p class="text-body-secondary small mb-1">{{ evening.name }} · {{ evening.date|date }}</p>
+        <h1 class="display-title mb-0">{{ eater.name }}</h1>
     </header>
     {% for message in app.flashes('pizza_added') %}
         <div class="alert alert-success" role="status">{{ message }}</div>

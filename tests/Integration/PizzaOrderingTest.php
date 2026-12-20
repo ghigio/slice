@@ -83,7 +83,7 @@ final class PizzaOrderingTest extends KernelTestCase
 
         $operations = [
             fn () => $this->ordering->addPizza($this->rossi, 'Luca', 'Diavola', '8', $asOrganizer),
-            fn () => $this->ordering->updatePizza($this->rossi, $existing->getId(), 'Anna', 'Marinara', '6', $asOrganizer),
+            fn () => $this->ordering->updatePizza($this->rossi, $existing->getId(), 'Anna', '6', $asOrganizer),
             fn () => $this->ordering->deletePizza($this->rossi, $existing->getId(), $asOrganizer),
         ];
 
@@ -101,13 +101,13 @@ final class PizzaOrderingTest extends KernelTestCase
     {
         $pizza = $this->ordering->addPizza($this->rossi, 'Anna', 'Margherita', '7', true);
 
-        $this->ordering->updatePizza($this->rossi, $pizza->getId(), 'Anna Maria', 'Margherita Bufala', '9.5', true);
+        $this->ordering->updatePizza($this->rossi, $pizza->getId(), 'Anna Maria', '9.5', true, 'ben cotta');
         $this->em->clear();
 
         $reloaded = $this->em->find(Pizza::class, $pizza->getId());
         self::assertSame('Anna Maria', $reloaded->getPerson());
-        self::assertSame('Margherita Bufala', $reloaded->getPizzaName());
-        self::assertSame('margherita bufala', $reloaded->getNormalizedName());
+        self::assertSame('Margherita', $reloaded->getPizzaName(), 'La pizza non cambia: per cambiarla si elimina');
+        self::assertSame('ben cotta', $reloaded->getNote());
         self::assertSame(950, $reloaded->getPriceCents());
     }
 
@@ -129,7 +129,7 @@ final class PizzaOrderingTest extends KernelTestCase
         $foreign = $this->ordering->addPizza($bianchi, 'Marta', 'Diavola', '8', false);
 
         foreach ([
-            fn () => $this->ordering->updatePizza($this->rossi, $foreign->getId(), 'X', 'Y', '1', false),
+            fn () => $this->ordering->updatePizza($this->rossi, $foreign->getId(), 'X', '1', false),
             fn () => $this->ordering->deletePizza($this->rossi, $foreign->getId(), true),
         ] as $operation) {
             try {
@@ -159,10 +159,10 @@ final class PizzaOrderingTest extends KernelTestCase
         $pizza = $this->ordering->addPizza($this->rossi, 'Anna', 'Margherita', '  ', true);
         self::assertNull($pizza->getPriceCents());
 
-        $this->ordering->updatePizza($this->rossi, $pizza->getId(), 'Anna', 'Margherita', '7', true);
+        $this->ordering->updatePizza($this->rossi, $pizza->getId(), 'Anna', '7', true);
         self::assertSame(700, $pizza->getPriceCents());
 
-        $this->ordering->updatePizza($this->rossi, $pizza->getId(), 'Anna', 'Margherita', '', true);
+        $this->ordering->updatePizza($this->rossi, $pizza->getId(), 'Anna', '', true);
         self::assertNull($pizza->getPriceCents());
     }
 
@@ -171,7 +171,7 @@ final class PizzaOrderingTest extends KernelTestCase
         $pizza = $this->ordering->addPizza($this->rossi, 'Anna', 'Margherita', '7', false);
         self::assertNull($pizza->getPriceCents());
 
-        $this->ordering->updatePizza($this->rossi, $pizza->getId(), 'Anna', 'Margherita', '9', false);
+        $this->ordering->updatePizza($this->rossi, $pizza->getId(), 'Anna', '9', false);
         self::assertNull($pizza->getPriceCents());
 
         // Un prezzo non valido inviato dal gruppo non conta: il campo non esiste per il gruppo.
@@ -206,14 +206,9 @@ final class PizzaOrderingTest extends KernelTestCase
         $pizza = $this->ordering->addPizza($this->rossi, 'Anna', ' margherita ', '', false);
         self::assertSame(700, $pizza->getPriceCents());
 
-        $this->ordering->updatePizza($this->rossi, $pizza->getId(), 'Anna Maria', 'Margherita', '', false);
+        $this->ordering->updatePizza($this->rossi, $pizza->getId(), 'Anna Maria', '', false);
         self::assertSame(700, $pizza->getPriceCents(), 'Cambiando solo la persona il prezzo resta');
-
-        $this->ordering->updatePizza($this->rossi, $pizza->getId(), 'Anna', 'Diavola', '', false);
-        self::assertNull($pizza->getPriceCents(), 'Nessun prezzo noto per la Diavola');
-
-        $this->ordering->updatePizza($this->rossi, $pizza->getId(), 'Anna', 'MARGHERITA', '', false);
-        self::assertSame(700, $pizza->getPriceCents());
+        self::assertSame('margherita', $pizza->getPizzaName());
     }
 
     public function testConIlContoInseritoIlPrezzoEObbligatorio(): void
@@ -225,7 +220,7 @@ final class PizzaOrderingTest extends KernelTestCase
 
         foreach ([
             fn () => $this->ordering->addPizza($this->rossi, 'Luca', 'Diavola', '', true),
-            fn () => $this->ordering->updatePizza($this->rossi, $pizza->getId(), 'Anna', 'Margherita', '', true),
+            fn () => $this->ordering->updatePizza($this->rossi, $pizza->getId(), 'Anna', '', true),
         ] as $operation) {
             try {
                 $operation();
@@ -366,9 +361,9 @@ final class PizzaOrderingTest extends KernelTestCase
         self::assertSame('senza basilico', $pizza->getNote());
         self::assertNull($this->ordering->addPizza($this->rossi, 'Anna', 'Margherita', '', false, '   ')->getNote());
 
-        $this->ordering->updatePizza($this->rossi, $pizza->getId(), 'Anna', 'Margherita', '', false, 'ben cotta');
+        $this->ordering->updatePizza($this->rossi, $pizza->getId(), 'Anna', '', false, 'ben cotta');
         self::assertSame('ben cotta', $pizza->getNote());
-        $this->ordering->updatePizza($this->rossi, $pizza->getId(), 'Anna', 'Margherita', '', false, '');
+        $this->ordering->updatePizza($this->rossi, $pizza->getId(), 'Anna', '', false, '');
         self::assertNull($pizza->getNote());
 
         $this->expectExceptionObject(new EveningRuleException('La nota può avere al massimo 200 caratteri.'));
@@ -386,16 +381,16 @@ final class PizzaOrderingTest extends KernelTestCase
 
         $noted = $this->ordering->addPizza($this->rossi, 'Anna', 'Margherita', '', false, 'con bufala');
         self::assertSame(700, $noted->getPriceCents(), 'Con la nota vale il prezzo del menu');
-        $this->ordering->updatePizza($this->rossi, $noted->getId(), 'Anna', 'Margherita', '9', true, 'con bufala');
+        $this->ordering->updatePizza($this->rossi, $noted->getId(), 'Anna', '9', true, 'con bufala');
         self::assertSame(900, $noted->getPriceCents());
 
         self::assertSame(650, $this->ordering->addPizza($this->rossi, 'Gino', 'Margherita', '', false)->getPriceCents(), 'Il prezzo della pizza con nota non diventa l\'ultimo prezzo noto');
 
-        $this->ordering->updatePizza($this->rossi, $noted->getId(), 'Anna Maria', 'Margherita', '', false, 'con bufala');
+        $this->ordering->updatePizza($this->rossi, $noted->getId(), 'Anna Maria', '', false, 'con bufala');
         self::assertSame(900, $noted->getPriceCents(), 'Cambiando solo la persona il prezzo resta');
-        $this->ordering->updatePizza($this->rossi, $noted->getId(), 'Anna Maria', 'Margherita', '', false, 'senza basilico');
+        $this->ordering->updatePizza($this->rossi, $noted->getId(), 'Anna Maria', '', false, 'senza basilico');
         self::assertSame(700, $noted->getPriceCents(), 'Cambiando la nota torna il prezzo di default');
-        $this->ordering->updatePizza($this->rossi, $noted->getId(), 'Anna Maria', 'Margherita', '', false, '');
+        $this->ordering->updatePizza($this->rossi, $noted->getId(), 'Anna Maria', '', false, '');
         self::assertSame(650, $noted->getPriceCents(), 'Senza nota vale l\'ultimo prezzo della serata');
     }
 
