@@ -11,5 +11,20 @@
         <li>Inserisci il totale pagato e segna chi ti ha rimborsato.</li>
     </ol>
     <a href="{{ path('evening_new') }}" class="btn btn-primary btn-lg w-100 my-3">Crea una serata</a>
+    {# Link del gruppo o della serata aperti su questo dispositivo (localStorage), riempiti da recent_links_controller. #}
+    <section class="mb-3" hidden {{ stimulus_controller('recent-links') }}>
+        <h2 class="h5">I tuoi link</h2>
+        <ul class="list-group mb-1" {{ stimulus_target('recent-links', 'list') }}></ul>
+        <p class="form-text">I link sono salvati solo su questo dispositivo.</p>
+        <template {{ stimulus_target('recent-links', 'row') }}>
+            <li class="list-group-item d-flex align-items-center gap-2">
+                <a class="flex-grow-1 text-decoration-none" data-recent-link>
+                    <span class="d-block fw-semibold" data-recent-link-name></span>
+                    <span class="d-block small text-body-secondary" data-recent-link-detail></span>
+                </a>
+                <button type="button" class="btn-close" data-recent-link-remove></button>
+            </li>
+        </template>
+    </section>
     <p class="small text-body-secondary">Non servono account. Le serate vengono cancellate automaticamente 90 giorni dopo la data della serata.</p>
 {% endblock %}

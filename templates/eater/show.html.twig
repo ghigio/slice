@@ -3,7 +3,7 @@
 {% block title %}{{ eater.name }} · {{ evening.name }} · Slice{% endblock %}
 
 {% block body %}
-    <header class="mb-4">
+    <header class="mb-4" {{ stimulus_controller('remember-link', {kind: 'gruppo', name: eater.name, evening: evening.name, date: evening.date|date('Y-m-d'), path: path('eater_show', {token: eater.token})}) }}>
         <h1 class="h3 mb-1">{{ evening.name }}</h1>
         <p class="text-body-secondary mb-0">
             {{ evening.date|date }}{% if evening.pizzeria %} · {{ evening.pizzeria }}{% endif %}
