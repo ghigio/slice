@@ -105,6 +105,42 @@ final class PizzaMenuTest extends WebTestCase
         self::assertCount(0, $crawler->filter('[data-ingredient-chip]'));
     }
 
+    public function testRicercaProponeLePizzeDelMenuConIlLoroLink(): void
+    {
+        $component = $this->component();
+        $crawler = $component->render()->crawler();
+        self::assertSame('Cerca nel menu', $crawler->filter('label[for="eater-'.$this->rossi->getId().'-ingredient-search"]')->text());
+        self::assertSame(['Diavola', 'Margherita', 'Marinara'], $this->pizzaOptions($crawler));
+        $diavola = $crawler->filter('[data-menu-option]')->eq(0);
+        self::assertSame('diavola', $diavola->attr('data-search'));
+        self::assertSame(sprintf('/g/%s/menu/%d', $this->rossi->getToken(), $this->menu['Diavola']->getId()), $diavola->attr('href'));
+        self::assertStringContainsString('8,00 €', $diavola->text());
+
+        $basilico = $this->ingredients['Basilico']->getId();
+        $crawler = $component->call('addIngredientFilter', ['ingredientId' => $basilico])->render()->crawler();
+        self::assertSame(['Margherita'], $this->pizzaOptions($crawler), 'Con un fagiolino restano le pizze che lo contengono');
+        self::assertSame(
+            sprintf('/g/%s/menu/%d?ingredienti%%5B0%%5D=%d', $this->rossi->getToken(), $this->menu['Margherita']->getId(), $basilico),
+            $crawler->filter('[data-menu-option]')->attr('href'),
+        );
+    }
+
+    public function testRicercaAncheSenzaIngredienti(): void
+    {
+        $toto = new Pizzeria('Da Totò');
+        new MenuPizza($toto, 'Capricciosa', 900);
+        $evening = new Evening('Altra', new \DateTimeImmutable('2026-10-19'), 'Org');
+        $evening->setKnownPizzeria($toto);
+        $eater = new Eater($evening, 'Famiglia Bianchi');
+        $this->em->persist($toto);
+        $this->em->persist($evening);
+        $this->em->flush();
+
+        $crawler = $this->createLiveComponent('PizzaOrder', ['eater' => $eater])->render()->crawler();
+
+        self::assertSame(['Capricciosa'], $this->pizzaOptions($crawler));
+    }
+
     public function testIngredienteDiAltraPizzeriaIgnorato(): void
     {
         $other = new Pizzeria('Da Totò');
@@ -196,6 +232,12 @@ final class PizzaMenuTest extends WebTestCase
     private function options(Crawler $crawler): array
     {
         return $crawler->filter('[data-ingredient-option]')->each(fn (Crawler $n) => $n->text());
+    }
+
+    /** @return list<string> */
+    private function pizzaOptions(Crawler $crawler): array
+    {
+        return $crawler->filter('[data-menu-option-name]')->each(fn (Crawler $n) => $n->text());
     }
 
     /** @return list<string> */

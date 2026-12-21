@@ -1,18 +1,18 @@
-{# Menu della pizzeria nota nella pagina del gruppo: nome, ingredienti e prezzo del menu («ND» se manca), filtro per ingredienti a «fagiolini». #}
+{# Menu della pizzeria nota nella pagina del gruppo: nome, ingredienti e prezzo del menu («ND» se manca), ricerca di pizze e ingredienti, filtro per ingredienti a «fagiolini». #}
 {% set menu = this.menu %}
 <section id="{{ list_id }}-menu" data-menu aria-labelledby="{{ list_id }}-menu-title">
     <div class="d-flex justify-content-between align-items-baseline">
         <h2 id="{{ list_id }}-menu-title" class="section-title">Menu</h2>
         <span class="small text-body-secondary" data-menu-count>{{ menu|length }} di {{ pizzeria.menuPizzas|length }} pizze</span>
     </div>
-    {% if pizzeria.ingredients is not empty %}
+    {% if pizzeria.menuPizzas is not empty %}
         {% set selected = this.selectedIngredients %}
         <div class="mb-3 position-relative" {{ stimulus_controller('ingredient-filter') }}>
-            <label for="{{ list_id }}-ingredient-search" class="form-label">Filtra per ingrediente</label>
+            <label for="{{ list_id }}-ingredient-search" class="form-label">Cerca nel menu</label>
             <div class="search-field">
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg>
                 <input id="{{ list_id }}-ingredient-search" type="search" class="form-control form-control-lg" autocomplete="off"
-                       placeholder="mozzarella, funghi…" role="combobox" aria-autocomplete="list" aria-expanded="false"
+                       placeholder="nome della pizza o ingrediente…" role="combobox" aria-autocomplete="list" aria-expanded="false"
                        aria-controls="{{ list_id }}-ingredient-options"
                        data-model="norender|ingredientQuery" value="{{ ingredientQuery }}"
                        {{ stimulus_target('ingredient-filter', 'input') }}
@@ -20,13 +20,26 @@
             </div>
             <div id="{{ list_id }}-ingredient-options" class="list-group position-absolute w-100 shadow overflow-auto d-none" style="z-index: 10; max-height: 14rem"
                  role="listbox" {{ stimulus_target('ingredient-filter', 'list') }}>
+                <div class="list-group-item small fw-semibold text-body-secondary d-none" {{ stimulus_target('ingredient-filter', 'pizzaHeading') }}>Pizze</div>
+                {% for menu_pizza in menu %}
+                    <a href="{{ this.menuPizzaUrl(menu_pizza) }}" class="list-group-item list-group-item-action d-none" role="option" tabindex="-1"
+                       data-menu-option data-ingredient-filter-target="pizzaOption" data-search="{{ menu_pizza.normalizedName }}" data-action="mousedown->ingredient-filter#keep">
+                        <span class="d-flex justify-content-between gap-2">
+                            <span data-menu-option-name>{{ menu_pizza.name }}</span>
+                            <span class="text-nowrap">{{ menu_pizza.priceCents is null ? 'ND' : menu_pizza.priceCents|money }}</span>
+                        </span>
+                    </a>
+                {% endfor %}
+                {% if this.ingredientOptions is not empty %}
+                    <div class="list-group-item small fw-semibold text-body-secondary" {{ stimulus_target('ingredient-filter', 'ingredientHeading') }}>Ingredienti</div>
+                {% endif %}
                 {% for ingredient in this.ingredientOptions %}
                     <button type="button" class="list-group-item list-group-item-action" role="option" tabindex="-1"
                             data-ingredient-option data-ingredient-filter-target="option" data-search="{{ ingredient.normalizedName }}"
                             data-action="mousedown->ingredient-filter#keep live#action" data-live-action-param="addIngredientFilter"
                             data-live-ingredient-id-param="{{ ingredient.id }}">{{ ingredient.name }}</button>
                 {% endfor %}
-                <div class="list-group-item text-body-secondary d-none" {{ stimulus_target('ingredient-filter', 'empty') }}>Nessun ingrediente trovato.</div>
+                <div class="list-group-item text-body-secondary d-none" {{ stimulus_target('ingredient-filter', 'empty') }}>Nessuna pizza o ingrediente trovato.</div>
             </div>
             {% if selected is not empty %}
                 <div class="d-flex flex-wrap align-items-center gap-2 mt-2">
