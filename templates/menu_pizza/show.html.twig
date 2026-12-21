@@ -23,7 +23,7 @@
     </header>
 
     {% if editable %}
-        {{ form_start(form, {attr: {class: 'd-flex flex-column gap-1'}}) }}
+        {{ form_start(form, {attr: {class: 'd-flex flex-column gap-1', 'data-controller': 'note-price'}}) }}
             {{ form_errors(form) }}
             <div {{ stimulus_controller('fill') }}>
                 {{ form_row(form.person, {row_attr: {class: 'mb-2'}}) }}
@@ -36,8 +36,15 @@
                 {% endif %}
             </div>
             {{ form_row(form.note) }}
+            {% if not as_organizer %}<p class="form-text mt-0 mb-3 d-none" data-note-price-target="hint">Il prezzo sarà confermato dall'organizzatore.</p>{% endif %}
             {% if form.price is defined %}{{ form_row(form.price) }}{% endif %}
-            {{ form_widget(form.submit, {label: menu_pizza.priceCents is null or as_organizer ? 'Aggiungi pizza' : 'Aggiungi pizza · ' ~ menu_pizza.priceCents|money}) }}
+            {% if menu_pizza.priceCents is null or as_organizer %}
+                {{ form_widget(form.submit, {label: 'Aggiungi pizza'}) }}
+            {% else %}
+                {%- set priced_label = 'Aggiungi pizza · ' ~ menu_pizza.priceCents|money -%}
+                {{ form_widget(form.submit, {label: priced_label, attr: {class: 'btn btn-primary btn-lg w-100', 'data-note-price-target': 'submit',
+                    'data-note-price-plain-label': 'Aggiungi pizza', 'data-note-price-priced-label': priced_label}}) }}
+            {% endif %}
         {{ form_end(form) }}
     {% else %}
         <div class="alert alert-secondary" role="status">

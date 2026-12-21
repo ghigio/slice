@@ -20,10 +20,11 @@
     {% if error %}<div class="alert alert-danger" role="alert">{{ error }}</div>{% endif %}
 
     {% if editable %}
-        {{ form_start(form, {attr: {class: 'd-flex flex-column gap-1'}}) }}
+        {{ form_start(form, {attr: {class: 'd-flex flex-column gap-1', 'data-controller': 'note-price', 'data-note-price-initial-note-value': pizza.note ?? ''}}) }}
             {{ form_errors(form) }}
             {{ form_row(form.person) }}
             {{ form_row(form.note) }}
+            {% if not as_organizer %}<p class="form-text mt-0 mb-3 d-none" data-note-price-target="hint">Il prezzo sarà confermato dall'organizzatore.</p>{% endif %}
             {% if form.price is defined %}{{ form_row(form.price) }}{% endif %}
             <p class="form-text mt-0 mb-3">Per cambiare pizza eliminala e scegline un'altra dal menu.</p>
             {{ form_row(form.submit) }}

@@ -23,13 +23,13 @@ final class PizzaEditType extends AbstractType
             ->add('note', TextareaType::class, [
                 'label' => 'Note, facoltative',
                 'required' => false,
-                'attr' => ['maxlength' => 200, 'rows' => 3, 'placeholder' => 'senza basilico, ben cotta…', 'class' => 'form-control-lg'],
+                'attr' => ['maxlength' => 200, 'rows' => 3, 'placeholder' => 'senza basilico, ben cotta…', 'data-note-price-target' => 'note', 'data-action' => 'note-price#update', 'class' => 'form-control-lg'],
             ]);
         if ($options['as_organizer']) {
             $builder->add('price', TextType::class, [
                 'label' => 'Prezzo (€), facoltativo',
                 'required' => false,
-                'attr' => ['inputmode' => 'decimal', 'placeholder' => '7,50', 'class' => 'form-control-lg'],
+                'attr' => ['inputmode' => 'decimal', 'placeholder' => '7,50', 'class' => 'form-control-lg', 'data-note-price-target' => 'price', 'data-action' => 'note-price#typed'],
             ]);
         }
         $builder->add('submit', SubmitType::class, [

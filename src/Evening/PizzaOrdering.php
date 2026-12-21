@@ -41,7 +41,8 @@ final class PizzaOrdering
         $this->assertCanEdit($evening, $asOrganizer);
         [$person, $pizzaName, $priceCents] = $this->validate($evening, $person, $pizzaName, $asOrganizer ? $price : null);
         $note = $this->validNote($note);
-        $priceCents ??= $asOrganizer ? null : $this->knownPriceFor($evening, NameNormalizer::normalize($pizzaName), null !== $note);
+        // Una pizza con nota del gruppo resta senza prezzo: lo conferma l'organizzatore.
+        $priceCents ??= $asOrganizer || null !== $note ? null : $this->knownPriceFor($evening, NameNormalizer::normalize($pizzaName));
         if ($this->countPizzas($evening) >= self::MAX_PIZZAS_PER_EVENING) {
             throw new EveningRuleException(sprintf('La serata ha raggiunto il limite di %d pizze.', self::MAX_PIZZAS_PER_EVENING));
         }
@@ -63,10 +64,13 @@ final class PizzaOrdering
         [$person, , $priceCents] = $this->validate($eater->getEvening(), $person, $pizza->getPizzaName(), $asOrganizer ? $price : null);
         $note = null === $note ? $pizza->getNote() : $this->validNote($note);
         if (!$asOrganizer) {
-            // Cambiando la nota il prezzo torna quello di default; cambiando solo la persona resta.
-            $priceCents = $note === $pizza->getNote()
-                ? $pizza->getPriceCents()
-                : $this->knownPriceFor($eater->getEvening(), $pizza->getNormalizedName(), null !== $note);
+            // Cambiando solo la persona il prezzo resta. Con una nota nuova il prezzo lo conferma l'organizzatore;
+            // togliendo la nota torna il prezzo di default.
+            $priceCents = match (true) {
+                $note === $pizza->getNote() => $pizza->getPriceCents(),
+                null !== $note => null,
+                default => $this->knownPriceFor($eater->getEvening(), $pizza->getNormalizedName()),
+            };
         }
         $key = spl_object_id($pizza);
         $this->assertBillStillComputable($eater->getEvening(), fn (array $prices) => array_replace($prices, [$key => $priceCents]), [$key => [$pizza->getPizzaName(), $person, $eater->getName()]]);
@@ -244,11 +248,11 @@ final class PizzaOrdering
     }
 
     /**
-     * Prezzo di default di una pizza del gruppo. Senza nota: ultimo prezzo inserito per quel nome nella serata
-     * (l'organizzatore può averlo corretto), altrimenti quello del menu. Con nota: prima il menu, poi l'ultimo prezzo
-     * della serata. In entrambi i casi contano solo le pizze senza nota; null se non c'è nessun prezzo.
+     * Prezzo di default di una pizza del gruppo senza nota: ultimo prezzo inserito per quel nome nella serata
+     * (l'organizzatore può averlo corretto, contano solo le pizze senza nota), altrimenti quello del menu;
+     * null se non c'è nessun prezzo.
      */
-    private function knownPriceFor(Evening $evening, string $normalizedName, bool $withNote): ?int
+    private function knownPriceFor(Evening $evening, string $normalizedName): ?int
     {
         $eveningPrice = null;
         foreach ($this->em->getRepository(Pizza::class)->findForEvening($evening) as $pizza) {
@@ -264,7 +268,7 @@ final class PizzaOrdering
             }
         }
 
-        return $withNote ? $menu ?? $eveningPrice : $eveningPrice ?? $menu;
+        return $eveningPrice ?? $menu;
     }
 
     private function validNote(string $note): ?string

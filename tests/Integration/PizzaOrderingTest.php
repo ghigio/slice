@@ -370,7 +370,7 @@ final class PizzaOrderingTest extends KernelTestCase
         $this->ordering->addPizza($this->rossi, 'Anna', 'Margherita', '', false, str_repeat('n', 201));
     }
 
-    public function testPrezzoDellaPizzaConNotaASe(): void
+    public function testLaPizzaConNotaDelGruppoRestaSenzaPrezzo(): void
     {
         $pizzeria = new Pizzeria('Da Gino');
         new MenuPizza($pizzeria, 'Margherita', 700);
@@ -380,7 +380,7 @@ final class PizzaOrderingTest extends KernelTestCase
         $this->ordering->addPizza($this->rossi, 'Luca', 'Margherita', '6,50', true);
 
         $noted = $this->ordering->addPizza($this->rossi, 'Anna', 'Margherita', '', false, 'con bufala');
-        self::assertSame(700, $noted->getPriceCents(), 'Con la nota vale il prezzo del menu');
+        self::assertNull($noted->getPriceCents(), 'Con la nota il prezzo lo conferma l\'organizzatore');
         $this->ordering->updatePizza($this->rossi, $noted->getId(), 'Anna', '9', true, 'con bufala');
         self::assertSame(900, $noted->getPriceCents());
 
@@ -389,16 +389,24 @@ final class PizzaOrderingTest extends KernelTestCase
         $this->ordering->updatePizza($this->rossi, $noted->getId(), 'Anna Maria', '', false, 'con bufala');
         self::assertSame(900, $noted->getPriceCents(), 'Cambiando solo la persona il prezzo resta');
         $this->ordering->updatePizza($this->rossi, $noted->getId(), 'Anna Maria', '', false, 'senza basilico');
-        self::assertSame(700, $noted->getPriceCents(), 'Cambiando la nota torna il prezzo di default');
+        self::assertNull($noted->getPriceCents(), 'Cambiando la nota il prezzo torna da confermare');
         $this->ordering->updatePizza($this->rossi, $noted->getId(), 'Anna Maria', '', false, '');
         self::assertSame(650, $noted->getPriceCents(), 'Senza nota vale l\'ultimo prezzo della serata');
+        $this->ordering->updatePizza($this->rossi, $noted->getId(), 'Anna Maria', '', false, 'ben cotta');
+        self::assertNull($noted->getPriceCents(), 'Aggiungendo una nota il prezzo torna da confermare');
     }
 
-    public function testPizzaConNotaFuoriMenuPrendeLUltimoPrezzoSenzaNota(): void
+    public function testPizzaConNotaFuoriMenuSenzaPrezzo(): void
     {
         $this->ordering->addPizza($this->rossi, 'Luca', 'Diavola', '8', true);
 
-        self::assertSame(800, $this->ordering->addPizza($this->rossi, 'Anna', 'Diavola', '', false, 'piccante')->getPriceCents());
+        self::assertNull($this->ordering->addPizza($this->rossi, 'Anna', 'Diavola', '', false, 'piccante')->getPriceCents());
+    }
+
+    public function testLOrganizzatoreDecideIlPrezzoDellaPizzaConNota(): void
+    {
+        self::assertSame(950, $this->ordering->addPizza($this->rossi, 'Anna', 'Diavola', '9,50', true, 'piccante')->getPriceCents());
+        self::assertNull($this->ordering->addPizza($this->rossi, 'Luca', 'Diavola', '', true, 'ben cotta')->getPriceCents());
     }
 
     public function testPrezziMancantiDellePizzeConNotaUnaPerUna(): void

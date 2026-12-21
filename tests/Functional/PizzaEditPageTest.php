@@ -72,7 +72,7 @@ final class PizzaEditPageTest extends WebTestCase
         self::assertSame('Marta', $pizza->getPerson());
         self::assertSame('ben cotta', $pizza->getNote());
         self::assertSame('4 Stagioni', $pizza->getPizzaName());
-        self::assertSame(850, $pizza->getPriceCents(), 'Prezzo del menu, quello inviato dal gruppo si ignora');
+        self::assertNull($pizza->getPriceCents(), 'Con una nuova nota il prezzo lo conferma l\'organizzatore; quello inviato dal gruppo si ignora');
 
         $this->client->followRedirect();
         self::assertSelectorTextContains('.alert-success', 'Pizza modificata.');

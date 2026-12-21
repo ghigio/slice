@@ -24,14 +24,14 @@ final class MenuPizzaOrderType extends AbstractType
                 'label' => 'Note, facoltative',
                 'required' => false,
                 'help' => 'Arriva al pizzaiolo così come la scrivi. Massimo 200 caratteri.',
-                'attr' => ['maxlength' => 200, 'rows' => 3, 'placeholder' => 'senza basilico, ben cotta…', 'autofocus' => true, 'class' => 'form-control-lg'],
+                'attr' => ['maxlength' => 200, 'rows' => 3, 'placeholder' => 'senza basilico, ben cotta…', 'data-note-price-target' => 'note', 'data-action' => 'note-price#update', 'autofocus' => true, 'class' => 'form-control-lg'],
             ]);
         if ($options['as_organizer']) {
             $builder->add('price', TextType::class, [
                 'label' => 'Prezzo (€), facoltativo',
                 'required' => false,
                 'help' => 'Se non lo conosci lascialo vuoto e completalo dal riquadro «Pizze senza prezzo».',
-                'attr' => ['inputmode' => 'decimal', 'placeholder' => '7,50', 'class' => 'form-control-lg'],
+                'attr' => ['inputmode' => 'decimal', 'placeholder' => '7,50', 'class' => 'form-control-lg', 'data-note-price-target' => 'price', 'data-action' => 'note-price#typed'],
             ]);
         }
         $builder->add('submit', SubmitType::class, [

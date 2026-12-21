@@ -65,6 +65,31 @@ final class MenuPizzaPageTest extends WebTestCase
         self::assertSame('/g/'.$this->rossi->getToken().'?ingredienti%5B0%5D='.$this->mozzarella->getId(), $crawler->filter('a:contains("Torna al menu")')->attr('href'));
     }
 
+    public function testConLaNotaIlPrezzoLoConfermaLOrganizzatore(): void
+    {
+        $crawler = $this->client->request('GET', $this->url($this->diavola));
+
+        $hint = $crawler->filter('[data-note-price-target="hint"]');
+        self::assertSame("Il prezzo sarà confermato dall'organizzatore.", $hint->text());
+        self::assertStringContainsString('d-none', (string) $hint->attr('class'), 'Nascosto finché la nota è vuota');
+        $submit = $crawler->filter('button[type="submit"]');
+        self::assertSame('Aggiungi pizza', $submit->attr('data-note-price-plain-label'));
+        self::assertSame('Aggiungi pizza · 8,00 €', $submit->attr('data-note-price-priced-label'));
+    }
+
+    public function testLOrganizzatoreAggiungeUnaPizzaConNotaSenzaPrezzo(): void
+    {
+        $url = sprintf('/s/%s/g/%s/menu/%d', $this->evening->getAdminToken(), $this->rossi->getToken(), $this->diavola->getId());
+        $crawler = $this->client->request('GET', $url);
+        self::assertSelectorExists('#menu_pizza_order_price[data-note-price-target="price"]');
+        self::assertCount(0, $crawler->filter('[data-note-price-target="hint"]'));
+
+        $this->client->submitForm('menu_pizza_order[submit]', ['menu_pizza_order[person]' => 'Marta', 'menu_pizza_order[note]' => 'ben cotta', 'menu_pizza_order[price]' => '']);
+
+        $pizza = $this->em->getRepository(Pizza::class)->findOneBy(['eater' => $this->rossi, 'pizzaName' => 'Diavola']);
+        self::assertNull($pizza->getPriceCents());
+    }
+
     public function testPrezzoNonDisponibile(): void
     {
         $this->client->request('GET', $this->url($this->marinara));
@@ -84,7 +109,7 @@ final class MenuPizzaPageTest extends WebTestCase
         $pizza = $this->em->getRepository(Pizza::class)->findOneBy(['eater' => $this->rossi, 'pizzaName' => 'Diavola']);
         self::assertSame('Marta', $pizza->getPerson());
         self::assertSame('ben cotta', $pizza->getNote());
-        self::assertSame(800, $pizza->getPriceCents(), 'Prezzo del menu');
+        self::assertNull($pizza->getPriceCents(), 'Con la nota il prezzo lo conferma l\'organizzatore');
 
         $this->client->followRedirect();
         self::assertSelectorTextContains('.alert-success', 'Diavola aggiunta per Marta.');
